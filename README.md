@@ -78,6 +78,17 @@ with a stud on top, printed faces, C-shaped claw hands, moulded hair, printed je
 hits and coins are little brick pieces that scatter and click, and figures and animals animate in
 **stop-motion** steps (Settings → *Stop-motion movie look* turns that off).
 
+## 2 players (co-op)
+
+Plug in two USB pads (generic PS2-style adapters work), choose **2 PLAYERS** on the title screen
+and each player presses **Cross ✕** on their own pad to join. With one pad, the keyboard can be
+a player too (press **Space**). Pick your kid with **left/right**, press **✕** when ready, then
+choose the stage.
+
+The screen splits in two, one camera and one set of buttons per player. You are a team: one pen,
+one wallet and the same shop upgrades. Your bats, shoves and traps never hit each other. Either
+player can pause (**Start**), and the menu opens on that side.
+
 ## Controls
 
 | Action | Keyboard | PS2 / USB pad |
@@ -90,6 +101,9 @@ hits and coins are little brick pieces that scatter and click, and figures and a
 | Bear trap (drops behind you) | Q | L1 |
 | Special move | R | Triangle △ |
 | Pause | Esc | Start |
+
+In 2-player mode each player uses only their own device; the keyboard player also has the
+mouse. Pad buttons can be remapped for every pad on the Controls screen.
 
 **F11** toggles fullscreen, **F3** shows FPS. Help tips pop up the first times something happens
 (turn them off in Settings). Button hints switch between keyboard and pad automatically.
@@ -131,6 +145,7 @@ src/
 ./build.sh run -- --play lucy              # straight into a stage
 ./build.sh run -- --demo koga --kid silvan # a bot plays (quits after --seconds, default 90)
 ./build.sh run -- --screen kids            # open a screen directly
+./build.sh run -- --demo lucy --players 2 --kid2 silvan    # two bots, split-screen
 ./build.sh run -- --play sara --overview   # high camera to see the whole map
 ./build.sh run -- --play sara --shot /tmp/a.png --shot-at 5   # save a screenshot and quit
 ```

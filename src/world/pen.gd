@@ -321,12 +321,12 @@ func _process(dt: float) -> void:
 			lock_cd = LOCK_COOLDOWN
 			if is_player:
 				Sfx.play("unlock")
-				stage.hud.message("Your pen is UNLOCKED", Color("#ffb3c0"), 1.6)
+				stage.msg("Your pen is UNLOCKED", Color("#ffb3c0"), 1.6)
 	if _lasers:
 		_lasers.visible = locked_t > 0.0
 		if _lasers.visible:
 			_lasers.position.y = sin(_t * 6.0) * 0.03
-	var near := stage.player != null and stage.player.global_position.distance_to(global_position) < 20.0
+	var near := stage.near_player(global_position, 20.0)
 	var income := 0.0
 	for i in entries.size():
 		var e: Dictionary = entries[i]
@@ -363,8 +363,8 @@ func _hatch(i: int) -> void:
 		if is_player:
 			Sfx.play("hatch")
 			var e: Dictionary = entries[i]
-			stage.hud.message("A %s BUDDY is ready! +%s/s" % [Catalog.meat(e["meat"])["name"].to_upper(), Catalog.money(Catalog.income(e["meat"], float(e["size"])))], Color("#7dff8a"), 2.4)
-			stage.hud.tip("collect", "Buddies make money! Step on the GREEN PAD by your pen to collect it.", 2)
+			stage.msg("A %s BUDDY is ready! +%s/s" % [Catalog.meat(e["meat"])["name"].to_upper(), Catalog.money(Catalog.income(e["meat"], float(e["size"])))], Color("#7dff8a"), 2.4)
+			stage.tip("collect", "Buddies make money! Step on the GREEN PAD by your pen to collect it.", 2)
 			Save.save_game()
 
 
@@ -378,17 +378,22 @@ func _update_pads() -> void:
 		_lock_label.text = "LOCK in %ds" % ceili(lock_cd)
 	else:
 		_lock_label.text = "STEP TO LOCK"
-	var pl := stage.player
-	if pl == null:
+	if stage.players.is_empty():
 		return
-	var close := pl.global_position.distance_to(gate_position()) < 16.0
+	var close := stage.near_player(gate_position(), 16.0)
 	_bank_label.visible = close or bank >= 1.0
 	_lock_label.visible = close
-	var on_pad := Vector2(pl.global_position.x - collect_pad_position().x, pl.global_position.z - collect_pad_position().z).length() < 1.5 and pl.global_position.y < 1.0
+	var on_pad := false
+	var on_lock := false
+	for x in stage.players:
+		var pl: Actor = x
+		if pl.global_position.y >= 1.0:
+			continue
+		on_pad = on_pad or Vector2(pl.global_position.x - collect_pad_position().x, pl.global_position.z - collect_pad_position().z).length() < 1.5
+		on_lock = on_lock or Vector2(pl.global_position.x - lock_pad_position().x, pl.global_position.z - lock_pad_position().z).length() < 1.3
 	if on_pad and not _on_pad and bank >= 1.0:
 		collect()
 	_on_pad = on_pad
-	var on_lock := Vector2(pl.global_position.x - lock_pad_position().x, pl.global_position.z - lock_pad_position().z).length() < 1.3 and pl.global_position.y < 1.0
 	if on_lock and not _on_lock:
 		lock()
 	_on_lock = on_lock
@@ -404,7 +409,7 @@ func collect() -> void:
 	Sfx.play("cash")
 	Fx.coins(stage, collect_pad_position() + Vector3.UP * 0.3, clampi(int(bank / 5.0) + 6, 6, 30))
 	Fx.float_text(stage, collect_pad_position() + Vector3.UP * 2.6, "+%s" % Catalog.money(bank), Color("#7dff8a"), 120)
-	stage.hud.bump_coins()
+	stage.bump_coins()
 
 
 func lock() -> void:
@@ -416,4 +421,4 @@ func lock() -> void:
 	Sfx.play("lock")
 	Fx.ring(stage, gate_position(), Color(1, 0.2, 0.3, 0.8), 4.0)
 	if is_player:
-		stage.hud.message("PEN LOCKED for %ds! Thieves can't get in." % int(LOCK_TIME), Color("#ff8fa3"), 2.0)
+		stage.msg("PEN LOCKED for %ds! Thieves can't get in." % int(LOCK_TIME), Color("#ff8fa3"), 2.0)

@@ -107,7 +107,7 @@ func _process(dt: float) -> void:
 	if _beam:
 		_beam.visible = state != "carried" or rarity() >= 4
 	if _label:
-		var near := state != "carried" and stage.player and stage.player.global_position.distance_to(global_position) < 7.0
+		var near := state != "carried" and stage.near_player(global_position, 7.0)
 		_label.visible = near or (state != "carried" and rarity() >= 3)
 
 

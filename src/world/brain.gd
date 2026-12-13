@@ -147,7 +147,7 @@ func _defend() -> void:
 		return
 	for a in stage.actors:
 		var o: Actor = a
-		if o != actor and o.carrying and _flat_dist(o.global_position) < 7.0 and _rng.randf() < 0.01:
+		if not actor.teammate(o) and o.carrying and _flat_dist(o.global_position) < 7.0 and _rng.randf() < 0.01:
 			_fight = o
 			_fight_t = 4.0
 			state = "fight"

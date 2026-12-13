@@ -33,6 +33,8 @@ func defaults() -> Dictionary:
 		"upgrades": {"speed": 0, "jump": 0, "slots": 0},
 		"traps": 3,
 		"kid": "ulises",
+		"kid2": "charlie",  # player 2 in 2-player co-op
+		"pad_map": {},
 		"unlocked": ["sara"],
 		"pen": [],  # [{meat, size, cook (seconds left; <= 0 means it is a buddy)}]
 		"last_seen": 0,
@@ -54,6 +56,10 @@ func load_game() -> void:
 					data[k] = parsed[k]
 	if not Catalog.KIDS.has(str(data["kid"])):
 		data["kid"] = "ulises"
+	if not Catalog.KIDS.has(str(data["kid2"])):
+		data["kid2"] = "charlie"
+	if not data["pad_map"] is Dictionary:
+		data["pad_map"] = {}
 	var pen: Array = []
 	for e in data["pen"]:
 		if e is Dictionary and Catalog.MEATS.has(str(e.get("meat", ""))):

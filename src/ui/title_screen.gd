@@ -31,9 +31,15 @@ func build() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 12
 	v.add_child(gap)
-	var play := UI.big_button("PLAY!", func(): Game.goto("stages"), UI.YELLOW, 460, 92, 40)
+	var play := UI.big_button("PLAY!", func():
+		Game.set_solo()
+		Game.goto("stages"), UI.YELLOW, 460, 92, 40)
 	v.add_child(play)
-	v.add_child(UI.big_button("CHOOSE YOUR KID", func(): Game.goto("kids"), UI.BLUE, 460, 74, 28))
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(top)
+	top.add_child(UI.big_button("2 PLAYERS", func(): Game.goto("players"), Color("#ff8a2b"), 224, 74, 26))
+	top.add_child(UI.big_button("CHOOSE KID", func(): Game.goto("kids"), UI.BLUE, 224, 74, 26))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)

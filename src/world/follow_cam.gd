@@ -4,6 +4,7 @@ extends Camera3D
 ## wheel to zoom), drifts back behind the player while running, and shakes on hits.
 
 var target: Actor
+var slot := 0  # whose camera: reads that player's cam_left/cam_right
 var yaw := 0.0  # 0 = camera on the +Z side, looking toward -Z (from the base toward the house)
 var pitch := -0.62
 var dist := 11.0
@@ -27,6 +28,9 @@ func shake(amount: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	var dev: String = Controls.slot_device[slot]
+	if dev != "any" and dev != "kb":
+		return  # the mouse belongs to the keyboard player
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_RIGHT:
 			_dragging = e.pressed
@@ -45,7 +49,7 @@ func _process(dt: float) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var sens: float = float(Save.setting("cam_sens", 1.0))
-	var turn := Input.get_axis("cam_left", "cam_right")
+	var turn := Input.get_axis(Controls.act(slot, "cam_left"), Controls.act(slot, "cam_right"))
 	if absf(turn) > 0.05:
 		yaw -= turn * dt * 2.6 * sens
 		_manual_t = 1.2

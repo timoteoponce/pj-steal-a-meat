@@ -40,6 +40,16 @@ rewrite the sentence.
 - **Kids are `CharacterBody3D` (`Actor`)** driven by a controller that sets `move_dir` and the
   `want_*` flags each physics frame: `Stage._read_player_input()` for the player, `Brain` for
   CPU kids and for `--autoplay`/`--demo`. Stage runs before its children, so inputs are fresh.
+- **Input is per player.** Controls makes `p0_*` and `p1_*` actions, each bound to one
+  device ("any", "kb" or "padN"; `Controls.assign`). Use `Controls.act(slot, "jump")`, never a
+  bare action name, in gameplay code. Menus use the `ui_*` actions (every pad). The 2-player lobby
+  (`players_screen.gd`) reads raw events per device instead, so the pads don't mix.
+- **Co-op is split-screen.** `Stage.players`, `cams` and `huds` are parallel arrays (index =
+  `Actor.slot`). With 2 players each camera sits in its own SubViewport over the same world;
+  the HUD is laid out for full screen and scaled into its half (`Hud._fit_root`). Send messages
+  through `Stage.msg` / `Stage.tip` (everyone) or `stage.hud_of(actor)` (one player), not
+  `stage.hud`. Both players share `player_pen`, coins and upgrades; `Actor.teammate()` keeps
+  their attacks off each other.
 - **Walls that can hide the player are separate meshes** with their own material
   (`Builder.wall`, height ≥ 1 m) and fade in `Stage._fade_walls`. Everything else is merged into
   one `LegoMesh` per stage; `Builder.commit()` must run after the location is built.

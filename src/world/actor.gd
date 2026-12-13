@@ -12,6 +12,8 @@ var stage: Stage
 var kid_id := ""
 var display_name := ""
 var is_player := false
+var slot := 0  # which person plays this kid (0 or 1); only for players
+var input_locked := false  # a menu (the shop) is open for this player
 var color := Color.WHITE
 var figure: Figure
 var pen: Pen
@@ -226,6 +228,15 @@ func respawn() -> void:
 
 # ------------------------------------------------------------------ actions
 
+## Co-op players are a team: their bats, shoves and traps never hit each other.
+func teammate(o: Actor) -> bool:
+	return o == self or (is_player and o.is_player)
+
+
+func show_tag(on: bool) -> void:
+	_tag.visible = on
+
+
 func swing_bat() -> void:
 	if bat_cd > 0.0:
 		return
@@ -243,16 +254,16 @@ func swing_bat() -> void:
 			hit = true
 	for a in stage.actors:
 		var o: Actor = a
-		if o != self and _in_front(o.global_position, BAT_RANGE, fwd):
+		if not teammate(o) and _in_front(o.global_position, BAT_RANGE, fwd):
 			if o.knock(me, 0.8 + 0.3 * power, 1.0 + 0.3 * power):
 				hit = true
-				if o.is_player and stage.hud:
-					stage.hud.message("BONK! %s hit you!" % display_name, Color("#ff7a59"), 1.6)
+				if o.is_player:
+					stage.hud_of(o).message("BONK! %s hit you!" % display_name, Color("#ff7a59"), 1.6)
 	if hit:
 		Sfx.play_at("bonk", stage.dist_to_listener(me), randf_range(0.9, 1.1))
 		Fx.burst(stage, me + fwd * 1.4 + Vector3.UP, [Color("#ffe14a"), Color.WHITE], 8, 5.0)
 		if is_player:
-			stage.shake(0.25)
+			stage.shake(0.25, self)
 
 
 func _in_front(p: Vector3, reach: float, fwd: Vector3) -> bool:
@@ -267,7 +278,7 @@ func drop_trap() -> void:
 	if traps() <= 0:
 		if is_player:
 			Sfx.play("denied")
-			stage.hud.message("No bear traps left! Buy more in the SHOP", Color("#ff7a59"), 1.8)
+			stage.hud_of(self).message("No bear traps left! Buy more in the SHOP", Color("#ff7a59"), 1.8)
 		return
 	if is_player:
 		Save.data["traps"] = int(Save.data["traps"]) - 1
@@ -295,7 +306,7 @@ func use_special() -> void:
 					ch.stun_hit(me, 2.8, 2.2)
 			for a in stage.actors:
 				var o: Actor = a
-				if o != self and o.global_position.distance_to(me) < 4.5:
+				if not teammate(o) and o.global_position.distance_to(me) < 4.5:
 					o.knock(me, 1.6, 1.4)
 			stage.shake(0.4)
 		"charlie":
@@ -311,7 +322,7 @@ func use_special() -> void:
 					ch.scare(me, 4.5)
 			for a in stage.actors:
 				var o: Actor = a
-				if o != self and o.global_position.distance_to(me) < 4.0:
+				if not teammate(o) and o.global_position.distance_to(me) < 4.0:
 					o.knock(me, 1.0, 1.0)
 			stage.shake(0.35)
 
@@ -335,7 +346,7 @@ func sneeze(power: bool) -> void:
 		for a in stage.actors:
 			var o: Actor = a
 			var d := o.global_position - me
-			if o != self and d.length() < 6.0 and fwd.dot(d.normalized()) > 0.35:
+			if not teammate(o) and d.length() < 6.0 and fwd.dot(d.normalized()) > 0.35:
 				o.knock(me, 1.4, 1.2)
 		Fx.ring(stage, me + fwd * 2.0, Color(0.7, 1.0, 0.9, 0.7), 4.0)
 	else:
@@ -362,4 +373,4 @@ func _allergies(dt: float) -> void:
 		_sneeze_t = randf_range(20.0, 34.0)
 		sneeze(false)
 		if is_player:
-			stage.hud.tip("allergy", "Charlie is allergic to cats! His sneezes WAKE THEM UP.", 2)
+			stage.tip("allergy", "Charlie is allergic to cats! His sneezes WAKE THEM UP.", 2)

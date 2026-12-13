@@ -4,6 +4,11 @@ extends CanvasLayer
 ## arrow, a red edge glow while chased, banners, coach tips, plus the shop and pause panels.
 
 var stage: Stage
+var actor: Actor  # the kid this HUD follows
+var slot := 0
+var split := 1  # how many players share the screen
+var _area: Control  # this player's part of the screen
+var _root: Control  # scaled down to fit the area in split-screen
 var _coins: Label
 var _income: Label
 var _bank: Label
@@ -30,17 +35,32 @@ var danger := 0.0
 var flash := 0.0
 
 
-func setup(st: Stage) -> void:
+func setup(st: Stage, a: Actor, s := 0, n := 1) -> void:
 	stage = st
+	actor = a
+	slot = s
+	split = n
+
+
+func cam() -> Camera3D:
+	return stage.cams[slot] if slot < stage.cams.size() else null
 
 
 func _ready() -> void:
 	layer = 10
+	_area = Control.new()
+	_area.anchor_left = float(slot) / split
+	_area.anchor_right = float(slot + 1) / split
+	_area.anchor_bottom = 1.0
+	_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_area)
 	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UI.theme()
-	add_child(root)
+	_area.add_child(root)
+	_root = root
+	_fit_root()
+	_area.resized.connect(_fit_root)
 	_overlay = Overlay.new()
 	_overlay.hud = self
 	root.add_child(_overlay)
@@ -98,7 +118,7 @@ func _ready() -> void:
 	var ab := HBoxContainer.new()
 	UI.pin(ab, 0, 1, 16, -112, 520, 96)
 	root.add_child(ab)
-	var special_name := str(Catalog.kid(Save.data["kid"])["special"])
+	var special_name := str(Catalog.kid(actor.kid_id)["special"])
 	for a in [["bat", "BAT"], ["trap", "TRAP"], ["special", special_name], ["jump", "JUMP"]]:
 		var p := PanelContainer.new()
 		p.custom_minimum_size = Vector2(118, 88)
@@ -129,13 +149,25 @@ func _ready() -> void:
 	_tip_box.visible = false
 	_build_shop(root)
 	_build_pause(root)
+	if split > 1:
+		var who := UI.label("P%d  %s" % [slot + 1, actor.display_name.substr(3).to_upper()], 26, Stage.PLAYER_COLORS[slot], 8)
+		UI.pin(who, 0, 0, 20, 134, 400, 40)
+		root.add_child(who)
+
+
+## In split-screen the HUD is laid out for a full screen and scaled down into its half.
+func _fit_root() -> void:
+	var sc := 1.0 if split == 1 else 0.62
+	_root.scale = Vector2.ONE * sc
+	_root.position = Vector2.ZERO
+	_root.size = _area.size / sc
 
 
 # ------------------------------------------------------------------ frame update
 
 func _process(dt: float) -> void:
 	_t += dt
-	var p := stage.player
+	var p := actor
 	_coin_scale = lerpf(_coin_scale, 1.0, dt * 8.0)
 	_coins.text = Catalog.money(Save.coins())
 	_coins.pivot_offset = Vector2(0, _coins.size.y * 0.5)
@@ -154,7 +186,7 @@ func _process(dt: float) -> void:
 			_run_home.modulate.a = 0.75 + 0.25 * sin(_t * 8.0)
 		for a in _abilities:
 			var act: String = a["action"]
-			a["key"].text = Controls.hint(act)
+			a["key"].text = Controls.hint(act, slot)
 			var cd := 0.0
 			var full := 1.0
 			match act:
@@ -209,14 +241,16 @@ func message(text: String, col := Color.WHITE, dur := 2.0) -> void:
 	_banner_dur = dur
 
 
-## A coach tip, shown at most max_times ever (saved). Returns true when shown.
-func tip(id: String, text: String, max_times := 1, dur := 5.0) -> bool:
-	if not Save.setting("tips", true) or Save.tip_count(id) >= max_times or _tip_t > 1.0:
-		return false
-	Save.tip_shown(id)
-	_tip_label.text = text.replace("[steal]", "[%s]" % Controls.hint("steal")).replace("[bat]", "[%s]" % Controls.hint("bat")).replace("[trap]", "[%s]" % Controls.hint("trap")).replace("[special]", "[%s]" % Controls.hint("special")).replace("[jump]", "[%s]" % Controls.hint("jump"))
+## Whether a coach tip may show now (Stage.tip shows it on every HUD and counts it once).
+func can_tip(id: String, max_times := 1) -> bool:
+	return Save.setting("tips", true) and Save.tip_count(id) < max_times and _tip_t <= 1.0
+
+
+func show_tip(text: String, dur := 5.0) -> void:
+	for a in ["steal", "bat", "trap", "special", "jump"]:
+		text = text.replace("[%s]" % a, "[%s]" % Controls.hint(a, slot))
+	_tip_label.text = text
 	_tip_t = dur
-	return true
 
 
 func prompt(text: String, progress: float) -> void:
@@ -290,12 +324,12 @@ func open_shop() -> void:
 	shop.visible = true
 	_refresh_shop()
 	_shop_buttons["speed"].grab_focus()
-	stage.input_locked = true
+	actor.input_locked = true
 
 
 func close_shop() -> void:
 	shop.visible = false
-	stage.input_locked = false
+	actor.input_locked = false
 
 
 # ------------------------------------------------------------------ pause
@@ -314,18 +348,21 @@ func _build_pause(root: Control) -> void:
 	v.add_child(UI.button("CHANGE STAGE", func():
 		Save.save_game()
 		Game.goto("stages"), 400))
-	v.add_child(UI.button("CHOOSE KID", func():
+	v.add_child(UI.button("CHOOSE KIDS" if Game.players > 1 else "CHOOSE KID", func():
 		Save.save_game()
-		Game.goto("kids"), 400))
+		Game.goto("players" if Game.players > 1 else "kids"), 400))
 	v.add_child(UI.button("MAIN MENU", func():
 		Save.save_game()
 		Game.goto("title"), 400))
 	pause_panel.set_meta("first", resume)
 
 
+## Pauses everyone; the menu opens on the side of whoever paused.
 func toggle_pause() -> void:
 	var p := not get_tree().paused
 	get_tree().paused = p
+	for h in stage.huds:
+		(h as Hud).pause_panel.visible = false
 	pause_panel.visible = p
 	if p:
 		Sfx.play("select")
@@ -333,7 +370,7 @@ func toggle_pause() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("pause"):
+	if e.is_action_pressed(Controls.act(slot, "pause")):
 		get_viewport().set_input_as_handled()
 		if shop.visible:
 			close_shop()
@@ -372,20 +409,22 @@ class Overlay:
 		if hud.flash > 0.0:
 			draw_rect(r, Color(1, 1, 1, hud.flash * 0.35))
 		var st := hud.stage
-		if st.player == null or st.cam == null:
+		if hud.actor == null or hud.cam() == null:
 			return
-		# arrow to the pen while carrying meat (or always when far and pen has money)
-		if st.player.carrying:
+		# arrow to the pen while carrying meat, or to a thief in the pen
+		if hud.actor.carrying:
 			_arrow(st.player_pen.center() + Vector3.UP * 2.0, Color("#ffd23d"), "HOME")
 		elif st.alarm_t > 0.0:
 			_arrow(st.player_pen.center() + Vector3.UP * 2.0, Color("#ff4a4a"), "THIEF!")
 
 	func _arrow(world: Vector3, col: Color, text: String) -> void:
-		var cam: Camera3D = hud.stage.cam
+		var cam: Camera3D = hud.cam()
 		var r := get_rect()
 		var c := r.size * 0.5
 		var behind := cam.is_position_behind(world)
-		var sp := cam.unproject_position(world)
+		# camera pixels -> this overlay's (unscaled) space
+		var vs := cam.get_viewport().get_visible_rect().size
+		var sp := cam.unproject_position(world) * (r.size / vs)
 		if behind:
 			sp = c - (sp - c) * 1000.0
 		var inside := Rect2(Vector2(80, 130), r.size - Vector2(160, 290))

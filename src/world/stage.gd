@@ -11,13 +11,17 @@ const PLAYER_PEN := Vector3(0, 0, 60)
 const SHOP_POS := Vector3(16, 0, 50)
 const STEAL_TIME := 0.45
 const RAID_TIME := 1.0
+const PLAYER_COLORS := [Color("#ff4a3d"), Color("#3d8bff")]
 
 var stage_id := "sara"
 var nav: NavGrid
 var builder: Builder
-var cam: FollowCam
-var hud: Hud
-var player: Actor
+var cam: FollowCam  # player 1's camera (cams[0])
+var hud: Hud  # player 1's HUD (huds[0])
+var player: Actor  # player 1 (players[0])
+var players: Array = []  # 1 or 2 kids controlled by people (co-op shares the pen and money)
+var cams: Array = []
+var huds: Array = []
 var player_pen: Pen
 var actors: Array = []
 var chasers: Array = []
@@ -26,7 +30,6 @@ var pens: Array = []
 var traps: Array = []
 var owners: Array = []
 var fade_walls: Array = []
-var input_locked := false
 var alarm_t := 0.0
 
 var _spot_meat: Array = []  # Meat or null per spot
@@ -78,8 +81,18 @@ func _ready() -> void:
 	var names := Catalog.RIVAL_NAMES.duplicate()
 	names.shuffle()
 	player_pen = _make_pen(PLAYER_PEN, Color("#ff4a3d"), "YOUR PEN", true)
-	var kid_id := str(Save.data["kid"])
-	player = _make_actor(kid_id, Figure.look_for_kid(kid_id), Catalog.kid(kid_id)["name"], true, Color("#ff4a3d"), player_pen)
+	for slot in Game.players:
+		var kid_id := Game.kid_of(slot)
+		var nm: String = Catalog.kid(kid_id)["name"]
+		if Game.players > 1:
+			nm = "P%d %s" % [slot + 1, nm]
+		var p := _make_actor(kid_id, Figure.look_for_kid(kid_id), nm, true, PLAYER_COLORS[slot], player_pen)
+		p.slot = slot
+		p.global_position += Vector3(slot * 2.5, 0, 0)
+		p.show_tag(Game.players > 1)
+		players.append(p)
+	player = players[0]
+	player_pen.owner_actor = player
 	var rival_x := [-30.0, 30.0, -60.0]
 	for i in int(sd["rivals"]):
 		var col: Color = Catalog.RIVAL_COLORS[i % Catalog.RIVAL_COLORS.size()]
@@ -94,8 +107,10 @@ func _ready() -> void:
 			pen.add(mid, Catalog.roll_size(_rng))
 			pen.entries[-1]["cook"] = _rng.randf_range(25.0, 70.0)
 	if Game.autopilot:
-		player.brain = Brain.new(player, self, true)
-		_brains.append(player.brain)
+		for p in players:
+			var pa: Actor = p
+			pa.brain = Brain.new(pa, self, true)
+			_brains.append(pa.brain)
 	# animals
 	var variant := 0
 	for s in builder.chaser_spawns:
@@ -107,17 +122,7 @@ func _ready() -> void:
 		ch.setup(self, kind, variant, s[0], builder.territory, sd, bool(s[1]))
 		chasers.append(ch)
 		variant += 1
-	cam = FollowCam.new()
-	add_child(cam)
-	cam.target = player
-	if "--overview" in OS.get_cmdline_user_args():
-		cam.pitch = -1.0
-		cam.dist = 90.0
-		cam.far = 900.0
-	hud = Hud.new()
-	hud.setup(self)
-	add_child(hud)
-	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	_make_views()
 	for i in mini(int(sd["spots"]), builder.spots.size()):
 		_spawn_meat()
 	Sfx.music(str(sd["music"]))
@@ -126,16 +131,16 @@ func _ready() -> void:
 
 func _intro() -> void:
 	var sd := stage_def()
-	hud.message("%s\n%s" % [sd["name"].to_upper(), sd["blurb"]], sd["color"], 3.2)
+	msg("%s\n%s" % [sd["name"].to_upper(), sd["blurb"]], sd["color"], 3.2)
 	if Save.offline_earned >= 1.0:
 		var amount := Save.offline_earned
 		Save.offline_earned = 0.0
 		get_tree().create_timer(3.4).timeout.connect(func():
-			if is_instance_valid(hud):
-				hud.message("While you were away your buddies made %s!\nCollect it at your pen." % Catalog.money(amount), Color("#7dff8a"), 3.0))
+			if is_instance_valid(self):
+				msg("While you were away your buddies made %s!\nCollect it at your pen." % Catalog.money(amount), Color("#7dff8a"), 3.0))
 	get_tree().create_timer(1.0).timeout.connect(func():
-		if is_instance_valid(hud):
-			hud.tip("start", "Run to the %s, walk up to a meat and HOLD [steal] to steal it!" % ("cage" if stage_id == "koga" else "house"), 1, 6.0))
+		if is_instance_valid(self):
+			tip("start", "Run to the %s, walk up to a meat and HOLD [steal] to steal it!" % ("cage" if stage_id == "koga" else "house"), 1, 6.0))
 
 
 func _environment() -> void:
@@ -255,6 +260,87 @@ func add_light(p: Vector3, col: Color, rng := 10.0) -> void:
 	add_child(l)
 
 
+## One camera + HUD per player. Solo: the camera renders the main viewport. Co-op: two
+## side-by-side SubViewports looking at the same world, each with its own HUD.
+func _make_views() -> void:
+	var overview := "--overview" in OS.get_cmdline_user_args()
+	var n := players.size()
+	var split: Control = null
+	if n > 1:
+		var layer := CanvasLayer.new()
+		layer.layer = 0
+		add_child(layer)
+		split = HBoxContainer.new()
+		split.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		split.add_theme_constant_override("separation", 6)
+		split.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(split)
+		var bg := ColorRect.new()
+		bg.color = Color(0.05, 0.06, 0.1)
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(bg)
+		layer.move_child(bg, 0)
+	for i in n:
+		var c := FollowCam.new()
+		c.target = players[i]
+		c.slot = i
+		if overview:
+			c.pitch = -1.0
+			c.dist = 90.0
+			c.far = 900.0
+		if split:
+			var svc := SubViewportContainer.new()
+			svc.stretch = true
+			svc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			split.add_child(svc)
+			var sv := SubViewport.new()
+			sv.msaa_3d = Viewport.MSAA_2X
+			sv.audio_listener_enable_3d = false
+			sv.handle_input_locally = false
+			svc.add_child(sv)
+			sv.add_child(c)
+		else:
+			add_child(c)
+		cams.append(c)
+		var h := Hud.new()
+		h.setup(self, players[i], i, n)
+		add_child(h)
+		h.process_mode = Node.PROCESS_MODE_ALWAYS
+		huds.append(h)
+	cam = cams[0]
+	hud = huds[0]
+
+
+## A banner for everyone.
+func msg(text: String, col := Color.WHITE, dur := 2.0) -> void:
+	for h in huds:
+		h.message(text, col, dur)
+
+
+## A coach tip for everyone, counted once (saved). Returns true when shown.
+func tip(id: String, text: String, max_times := 1, dur := 5.0) -> bool:
+	if huds.is_empty() or not huds[0].can_tip(id, max_times):
+		return false
+	Save.tip_shown(id)
+	for h in huds:
+		h.show_tip(text, dur)
+	return true
+
+
+## The HUD of a player (player 1's for anyone else).
+func hud_of(a: Actor) -> Hud:
+	if a != null and a.is_player and a.slot < huds.size():
+		return huds[a.slot]
+	return hud
+
+
+func bump_coins() -> void:
+	for h in huds:
+		h.bump_coins()
+
+
 func add_solid(center: Vector3, size: Vector3) -> void:
 	builder.collider(Vector3(center.x, size.y * 0.5, center.z), size)
 	nav.block(center.x - size.x * 0.5, center.z - size.z * 0.5, center.x + size.x * 0.5, center.z + size.z * 0.5, 0.3)
@@ -286,15 +372,26 @@ func shop_position() -> Vector3:
 	return SHOP_POS + Vector3(0, 0, -1.5)
 
 
+## Distance to the nearest player (sounds are louder near anyone playing).
 func dist_to_listener(p: Vector3) -> float:
-	if player == null:
-		return 0.0
-	return player.global_position.distance_to(p)
+	var d := 1e9
+	for x in players:
+		d = minf(d, (x as Actor).global_position.distance_to(p))
+	return 0.0 if players.is_empty() else d
 
 
-func shake(amount: float) -> void:
-	if cam:
-		cam.shake(amount)
+func near_player(p: Vector3, r: float) -> bool:
+	for x in players:
+		if (x as Actor).global_position.distance_to(p) < r:
+			return true
+	return false
+
+
+## Shakes every camera, or only the camera of one player.
+func shake(amount: float, who: Actor = null) -> void:
+	for i in cams.size():
+		if who == null or (who.is_player and who.slot == i):
+			cams[i].shake(amount)
 
 
 # ------------------------------------------------------------------ main loop
@@ -320,57 +417,62 @@ func _process(dt: float) -> void:
 
 
 func _read_player_input() -> void:
-	if player == null or Game.autopilot:
+	if Game.autopilot:
 		return
-	if input_locked:
-		player.move_dir = Vector3.ZERO
-		return
-	var v := Input.get_vector("move_left", "move_right", "move_fwd", "move_back")
-	player.move_dir = cam.move_basis_dir(v)
-	player.want_jump = Input.is_action_just_pressed("jump")
-	player.want_bat = Input.is_action_just_pressed("bat")
-	player.want_trap = Input.is_action_just_pressed("trap")
-	player.want_special = Input.is_action_just_pressed("special")
+	for i in players.size():
+		var p: Actor = players[i]
+		if p.input_locked:
+			p.move_dir = Vector3.ZERO
+			continue
+		var v := Input.get_vector(Controls.act(i, "move_left"), Controls.act(i, "move_right"), Controls.act(i, "move_fwd"), Controls.act(i, "move_back"))
+		p.move_dir = (cams[i] as FollowCam).move_basis_dir(v)
+		p.want_jump = Input.is_action_just_pressed(Controls.act(i, "jump"))
+		p.want_bat = Input.is_action_just_pressed(Controls.act(i, "bat"))
+		p.want_trap = Input.is_action_just_pressed(Controls.act(i, "trap"))
+		p.want_special = Input.is_action_just_pressed(Controls.act(i, "special"))
 
 
 func _player_interact(dt: float) -> void:
-	if player == null:
+	for x in players:
+		_interact(x, dt)
+
+
+func _interact(pl: Actor, dt: float) -> void:
+	var h := hud_of(pl)
+	var steal_act := Controls.act(pl.slot, "steal")
+	if pl.carrying or pl.stun > 0.0 or pl.input_locked:
+		h.prompt("", 0.0)
+		_steal_progress.erase(pl)
 		return
-	if player.carrying or player.stun > 0.0 or input_locked:
-		hud.prompt("", 0.0)
-		_steal_progress.erase(player)
-		return
-	var key := "[%s]" % Controls.hint("steal")
+	var key := "[%s]" % Controls.hint("steal", pl.slot)
 	# nearest meat in reach
-	var meat := _meat_in_reach(player)
+	var meat := _meat_in_reach(pl)
 	if meat:
-		var holding := Input.is_action_pressed("steal") or Game.autopilot
 		if not Game.autopilot:
-			_steal_tick(player, meat, null, dt, holding)
-		var pr := _progress_of(player, meat)
-		hud.prompt("%s STEAL  %s  (%s/s)" % [key, meat.describe(), Catalog.money(meat.value())], pr)
+			_steal_tick(pl, meat, null, dt, Input.is_action_pressed(steal_act))
+		h.prompt("%s STEAL  %s  (%s/s)" % [key, meat.describe(), Catalog.money(meat.value())], _progress_of(pl, meat))
 		return
 	for pen in pens:
 		var p: Pen = pen
-		if p == player_pen or not p.contains(player.global_position):
+		if p == player_pen or not p.contains(pl.global_position):
 			continue
 		if p.locked_t > 0.0:
-			hud.prompt("This pen is LOCKED!", 0.0)
+			h.prompt("This pen is LOCKED!", 0.0)
 			return
-		var i := p.stealable_at(player.global_position)
+		var i := p.stealable_at(pl.global_position)
 		if i >= 0:
 			if not Game.autopilot:
-				_steal_tick(player, null, p, dt, Input.is_action_pressed("steal"))
+				_steal_tick(pl, null, p, dt, Input.is_action_pressed(steal_act))
 			var e: Dictionary = p.entries[i]
-			hud.prompt("%s STEAL from %s  %s" % [key, p.owner_actor.display_name, Catalog.meat(e["meat"])["name"]], _progress_of(player, p))
+			h.prompt("%s STEAL from %s  %s" % [key, p.owner_actor.display_name, Catalog.meat(e["meat"])["name"]], _progress_of(pl, p))
 			return
-	if player.global_position.distance_to(SHOP_POS) < 3.6:
-		hud.prompt("%s OPEN SHOP" % key, 0.0)
-		if Input.is_action_just_pressed("steal") and not Game.autopilot:
-			hud.open_shop()
+	if pl.global_position.distance_to(SHOP_POS) < 3.6:
+		h.prompt("%s OPEN SHOP" % key, 0.0)
+		if Input.is_action_just_pressed(steal_act) and not Game.autopilot:
+			h.open_shop()
 		return
-	hud.prompt("", 0.0)
-	_steal_progress.erase(player)
+	h.prompt("", 0.0)
+	_steal_progress.erase(pl)
 
 
 func _meat_in_reach(a: Actor, reach := 2.4) -> Meat:
@@ -448,10 +550,10 @@ func _take_meat(a: Actor, meat: Meat) -> void:
 			ch.hear(a.global_position)
 	if a.is_player:
 		Save.data["steals"] = int(Save.data["steals"]) + 1
-		hud.tip("run", "You got it! Now RUN back to your pen. Animals give up when you get far from their home.", 1, 5.0)
+		tip("run", "You got it! Now RUN back to your pen. Animals give up when you get far from their home.", 1, 5.0)
 		if meat.rarity() >= 3:
-			hud.message("YOU GOT THE %s!" % meat.describe().to_upper(), Catalog.rarity_color(meat.meat_id), 2.0)
-	elif player and a.global_position.distance_to(player.global_position) < 25.0:
+			hud_of(a).message("YOU GOT THE %s!" % meat.describe().to_upper(), Catalog.rarity_color(meat.meat_id), 2.0)
+	elif near_player(a.global_position, 25.0):
 		Fx.float_text(self, a.global_position + Vector3.UP * 3.0, "GOT IT!", a.color, 70, 1.0, 0.8)
 
 
@@ -471,10 +573,10 @@ func _raid(a: Actor, pen: Pen) -> void:
 	if pen == player_pen:
 		alarm_t = 8.0
 		Sfx.play("alarm")
-		hud.message("%s STOLE YOUR %s!\nGet it back with your bat!" % [a.display_name.to_upper(), Catalog.meat(e["meat"])["name"].to_upper()], Color("#ff5a4a"), 2.6)
-		hud.tip("lock", "Tip: step on the RED BUTTON next to your pen to LOCK it before you leave.", 2)
+		msg("%s STOLE YOUR %s!\nGet it back with your bat!" % [a.display_name.to_upper(), Catalog.meat(e["meat"])["name"].to_upper()], Color("#ff5a4a"), 2.6)
+		tip("lock", "Tip: step on the RED BUTTON next to your pen to LOCK it before you leave.", 2)
 	elif a.is_player:
-		hud.message("You raided %s's pen!" % pen.owner_actor.display_name, Color("#ffd23d"), 1.6)
+		hud_of(a).message("You raided %s's pen!" % pen.owner_actor.display_name, Color("#ffd23d"), 1.6)
 
 
 func drop_meat(a: Actor, push: Vector3) -> void:
@@ -524,14 +626,14 @@ func _deposits() -> void:
 			_remove_meat(m)
 			if a.is_player:
 				Sfx.play("deposit")
-				hud.message("%s is cooking!" % m.describe(), Catalog.rarity_color(m.meat_id), 1.6)
-				hud.tip("cook", "Meat on the grill turns into a MEAT BUDDY that makes money every second!", 1)
+				msg("%s is cooking!" % m.describe(), Catalog.rarity_color(m.meat_id), 1.6)
+				tip("cook", "Meat on the grill turns into a MEAT BUDDY that makes money every second!", 1)
 				if Save.coins() >= 40.0:
-					hud.tip("shop", "You have money! Visit the SHOP stand to run FASTER.", 1)
+					tip("shop", "You have money! Visit the SHOP stand to run FASTER.", 1)
 		elif a.is_player and _full_msg_t <= 0.0:
 			_full_msg_t = 3.0
 			Sfx.play("denied")
-			hud.message("PEN FULL! Buy more space in the SHOP,\nor bring a better meat to swap the weakest buddy.", Color("#ff7a59"), 2.4)
+			hud_of(a).message("PEN FULL! Buy more space in the SHOP,\nor bring a better meat to swap the weakest buddy.", Color("#ff7a59"), 2.4)
 
 
 func _spawning(dt: float) -> void:
@@ -583,7 +685,7 @@ func _spawn_special() -> void:
 		spot = 0
 	_spawn_meat(id, spot)
 	Sfx.play("legendary")
-	hud.message("A %s %s APPEARED!" % [Catalog.RARITY_NAMES[int(Catalog.meat(id)["rarity"])].to_upper(), Catalog.meat(id)["name"].to_upper()], Catalog.rarity_color(id), 3.0)
+	msg("A %s %s APPEARED!" % [Catalog.RARITY_NAMES[int(Catalog.meat(id)["rarity"])].to_upper(), Catalog.meat(id)["name"].to_upper()], Catalog.rarity_color(id), 3.0)
 
 
 func place_trap(a: Actor, p: Vector3) -> void:
@@ -591,7 +693,7 @@ func place_trap(a: Actor, p: Vector3) -> void:
 	add_child(t)
 	t.setup(self, a, p)
 	if a.is_player:
-		hud.tip("trap", "Trap set! Animals that step on it get stuck.", 1)
+		tip("trap", "Trap set! Animals that step on it get stuck.", 1)
 
 
 # ------------------------------------------------------------------ events from actors/animals
@@ -599,18 +701,18 @@ func place_trap(a: Actor, p: Vector3) -> void:
 func on_actor_knocked(a: Actor, by_animal: bool) -> void:
 	if not a.is_player:
 		return
-	hud.caught_flash()
-	shake(0.55)
+	hud_of(a).caught_flash()
+	shake(0.55, a)
 	Sfx.play("caught")
 	if by_animal:
 		var who := "the wolves" if stage_def()["chaser"] == "wolf" else "the cats"
-		hud.message("CAUGHT!", Color("#ff5a4a"), 1.2)
-		hud.tip("caught", "%s got you! Swing your BAT [bat] at them, or drop a TRAP [trap] behind you." % who.capitalize(), 2)
+		hud_of(a).message("CAUGHT!", Color("#ff5a4a"), 1.2)
+		tip("caught", "%s got you! Swing your BAT [bat] at them, or drop a TRAP [trap] behind you." % who.capitalize(), 2)
 
 
 func on_spotted(_ch: Chaser, a: Actor) -> void:
 	if a.is_player:
-		hud.tip("spotted", "You've been SPOTTED! Run! Or use your special [special].", 2, 4.0)
+		tip("spotted", "You've been SPOTTED! Run! Or use your special [special].", 2, 4.0)
 
 
 ## Rivals walking into the player's pen set off the alarm (once per raid).
@@ -625,32 +727,41 @@ func _check_raiders() -> void:
 			_raid_warned[a] = true
 			alarm_t = 6.0
 			Sfx.play("alarm", 1.0, -4.0)
-			hud.message("%s is in YOUR PEN!" % a.display_name.to_upper(), Color("#ff5a4a"), 2.0)
+			msg("%s is in YOUR PEN!" % a.display_name.to_upper(), Color("#ff5a4a"), 2.0)
 		elif not near:
 			_raid_warned.erase(a)
 
 
 func _danger(dt: float) -> void:
-	if player == null:
-		return
-	var d := 0.0
-	for c in chasers:
-		var ch: Chaser = c
-		if ch.is_chasing(player):
-			d = maxf(d, clampf(1.2 - ch.global_position.distance_to(player.global_position) / 16.0, 0.3, 1.0))
-	hud.danger = lerpf(hud.danger, d, 1.0 - exp(-dt * 6.0))
-	Sfx.set_chase(1.0 if d > 0.0 else 0.0)
+	var any := 0.0
+	for i in players.size():
+		var p: Actor = players[i]
+		var d := 0.0
+		for c in chasers:
+			var ch: Chaser = c
+			if ch.is_chasing(p):
+				d = maxf(d, clampf(1.2 - ch.global_position.distance_to(p.global_position) / 16.0, 0.3, 1.0))
+		var h: Hud = huds[i]
+		h.danger = lerpf(h.danger, d, 1.0 - exp(-dt * 6.0))
+		any = maxf(any, d)
+	Sfx.set_chase(1.0 if any > 0.0 else 0.0)
 	_check_raiders()
 
 
 ## Walls between the camera and the player turn see-through.
 func _fade_walls(dt: float) -> void:
-	if cam == null or player == null:
+	if cams.is_empty():
 		return
-	var a := cam.global_position
-	var b := player.global_position + Vector3.UP * 1.0
+	var segs := []
+	for i in cams.size():
+		segs.append([(cams[i] as FollowCam).global_position, (players[i] as Actor).global_position + Vector3.UP * 1.0])
 	for w in fade_walls:
-		var hit: bool = (w["aabb"] as AABB).intersects_segment(a, b) != null
+		var box: AABB = w["aabb"]
+		var hit := false
+		for sg in segs:
+			if box.intersects_segment(sg[0], sg[1]) != null:
+				hit = true
+				break
 		var target := 0.25 if hit else 1.0
 		var cur: float = w["a"]
 		if absf(cur - target) < 0.01:
@@ -670,8 +781,15 @@ func auto_shop() -> void:
 
 
 func _finish_test() -> void:
-	var dep := player.deposits if player else 0
-	print("STAGE OK stage=%s kid=%s steals=%d deposits=%d coins=%d speed=%d pen=%d rivals_deposits=%d" % [
-		stage_id, player.kid_id, player.steals, dep, int(Save.coins()), Save.level("speed"), Save.data["pen"].size(),
+	var steals := 0
+	var dep := 0
+	var kids := []
+	for x in players:
+		var p: Actor = x
+		steals += p.steals
+		dep += p.deposits
+		kids.append(p.kid_id)
+	print("STAGE OK stage=%s players=%d kid=%s steals=%d deposits=%d coins=%d speed=%d pen=%d rivals_deposits=%d" % [
+		stage_id, players.size(), ",".join(kids), steals, dep, int(Save.coins()), Save.level("speed"), Save.data["pen"].size(),
 		actors.reduce(func(acc, x): return acc + (0 if x.is_player else x.deposits), 0)])
 	get_tree().quit()

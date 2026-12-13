@@ -53,11 +53,11 @@ func _process(dt: float) -> void:
 			return
 	for a in stage.actors:
 		var o: Actor = a
-		if o != owner_actor and o.stun <= 0.0 and o.global_position.distance_to(global_position) < 0.8:
+		if not (owner_actor != null and owner_actor.teammate(o)) and o.stun <= 0.0 and o.global_position.distance_to(global_position) < 0.8:
 			stage.drop_meat(o, Vector3.ZERO)
 			o.snare(SNARE_TIME * 0.7)
 			if o.is_player:
-				stage.hud.message("SNAP! You stepped in a trap!", Color("#ff7a59"), 1.6)
+				stage.hud_of(o).message("SNAP! You stepped in a trap!", Color("#ff7a59"), 1.6)
 			_spring()
 			return
 

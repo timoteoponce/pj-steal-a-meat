@@ -76,6 +76,7 @@ func _stat(nm: String, n: int) -> Control:
 func _pick(id: String) -> void:
 	Save.data["kid"] = id
 	Save.save_game()
+	Game.set_solo()
 	Game.goto("stages")
 
 
