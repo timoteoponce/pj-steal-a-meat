@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="22" fill="#2f8f3a"/>
+  <circle cx="64" cy="60" r="38" fill="#c8473a"/>
+  <ellipse cx="64" cy="60" rx="26" ry="20" fill="#e9786a"/>
+  <rect x="88" y="78" width="30" height="12" rx="6" fill="#f4ecd8" transform="rotate(35 88 78)"/>
+  <circle cx="114" cy="104" r="8" fill="#f4ecd8"/>
+  <text x="64" y="118" font-family="sans-serif" font-weight="900" font-size="22" text-anchor="middle" fill="#f2cd37">STEAL!</text>
+</svg>
