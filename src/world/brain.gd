@@ -77,12 +77,12 @@ func update(dt: float) -> void:
 			_goto(actor.pen.center(), dt)
 		"collect":
 			_goto(actor.pen.collect_pad_position(), dt)
-			if float(Save.data["bank"]) < 1.0:
+			if float(Save.prof(actor.slot)["bank"]) < 1.0:
 				state = "shop" if autopilot else "pick"
 		"shop":
 			_goto(stage.shop_position(), dt)
 			if _flat_dist(stage.shop_position()) < 2.5:
-				stage.auto_shop()
+				stage.auto_shop(actor)
 				state = "pick"
 		"fight":
 			_fight_t -= dt
@@ -100,10 +100,11 @@ func _pick() -> void:
 		return
 	_think = 0.4
 	_path = PackedVector3Array()
-	if autopilot and float(Save.data["bank"]) >= 30.0:
+	if autopilot and float(Save.prof(actor.slot)["bank"]) >= 30.0:
 		state = "collect"
 		return
-	if autopilot and Save.coins() >= Catalog.upgrade_cost("speed", Save.level("speed")) and Save.level("speed") < 12:
+	var sl := actor.slot
+	if autopilot and Save.coins(sl) >= Catalog.upgrade_cost("speed", Save.level("speed", sl)) and Save.level("speed", sl) < 12:
 		state = "shop"
 		return
 	# sometimes raid another pen (CPU kids only; the autopilot steals from the house)

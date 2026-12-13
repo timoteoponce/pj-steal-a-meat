@@ -5,7 +5,7 @@ extends Node3D
 ## can swing. Feet are at y = 0; total height is about 1.8 * look.height.
 ##
 ## look: {skin, hair, shirt, pants, shoes, style ("curly"|"blond"|"baby"|"cap"), face
-##        ("grin"|"angry"|"sniffly"|"smile"), number, height, head_scale}
+##        ("grin"|"angry"|"sniffly"|"smile"|"furious"), number, height, head_scale}
 
 var look := {}
 var leg_l: Node3D
@@ -220,6 +220,13 @@ func _face(hm: LegoMesh, face: String, l: Dictionary) -> void:
 			# pacifier
 			hm.cylinder(LegoMesh.key(Color("#5ab4ff")), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.1, z + 0.02)), 0.06, 0.02, 10)
 			hm.sphere(LegoMesh.key(Color("#ffffff")), _at(0, 0.1, z + 0.045), 0.025, 4, 8)
+		"furious":
+			# a house owner losing it: steep brows, shouting mouth with teeth and tongue
+			for sx in [-1.0, 1.0]:
+				hm.box(ink, Transform3D(Basis(Vector3(0, 0, 1), sx * 0.55), Vector3(sx * 0.08, 0.325, z)), Vector3(0.12, 0.03, 0.02))
+			hm.sphere(ink, Transform3D(Basis().scaled(Vector3(1.3, 0.9, 0.3)), Vector3(0, 0.115, z - 0.005)), 0.05, 4, 10)
+			hm.box(white, _at(0, 0.145, z + 0.006), Vector3(0.09, 0.018, 0.01))
+			hm.sphere(LegoMesh.key(Color("#e0504a")), Transform3D(Basis().scaled(Vector3(1.2, 0.6, 0.3)), Vector3(0, 0.095, z + 0.004)), 0.03, 3, 8)
 		"sniffly":
 			hm.sphere(LegoMesh.key(Color("#e0504a")), _at(0, 0.18, z + 0.01), 0.04, 4, 8)  # red allergy nose
 			hm.box(ink, _at(0, 0.11, z), Vector3(0.12, 0.022, 0.02))
@@ -333,6 +340,14 @@ func animate(dt: float, speed: float, on_floor: bool, carrying: bool) -> void:
 			"shove":
 				arm_l.rotation.x = -1.5
 				arm_r.rotation.x = -1.5
+			"punch":
+				# wind up, then a straight jab with the right arm
+				var s := 1.0 - _special / 0.45
+				arm_r.rotation.x = lerpf(-0.6, -1.65, clampf(s * 2.5, 0.0, 1.0))
+				torso.rotation.y = lerpf(0.5, -0.4, clampf(s * 2.5, 0.0, 1.0))
+			"shout":
+				arm_l.rotation.x = -2.7 + sin(_special * 30.0) * 0.3
+				arm_r.rotation.x = -2.7 - sin(_special * 30.0) * 0.3
 	var hand_y := torso.position.y + TORSO_H * (0.85 + float(look.get("height", 1.0)) * 0.15)
 	carry_point.position.y = hand_y + 0.08 + 0.5 * float(look.get("head_scale", 1.0)) + 0.45
 
@@ -343,4 +358,12 @@ func swing_bat() -> void:
 
 func pose_special(kind: String) -> void:
 	_special_kind = kind
-	_special = 0.6 if kind != "tantrum" else 1.0
+	_special = {"tantrum": 1.0, "punch": 0.45, "shout": 1.0}.get(kind, 0.6)
+
+
+## Sitting on a sofa (the house owners at rest).
+func pose_sit() -> void:
+	leg_l.rotation.x = -1.4
+	leg_r.rotation.x = -1.4
+	arm_l.rotation.x = -0.4
+	arm_r.rotation.x = -0.4

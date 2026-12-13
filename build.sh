@@ -78,7 +78,7 @@ cmd_check() {
   _run_check "bot plays House of Sara (Ulises)" "STAGE OK.*deposits=[1-9]" -- --demo sara --kid ulises --seconds 120
   _run_check "bot plays House of Lucy (Charlie)" "STAGE OK" -- --demo lucy --kid charlie --seconds 90 --coins 2000
   _run_check "bot plays Cage of Koga (Silvan)" "STAGE OK" -- --demo koga --kid silvan --seconds 90 --coins 8000
-  _run_check "2-player co-op bots in House of Lucy (split-screen)" "STAGE OK.*players=2" -- --demo lucy --players 2 --kid ulises --kid2 silvan --seconds 60 --coins 2000
+  _run_check "2-player bots in House of Lucy (split-screen)" "STAGE OK.*players=2" -- --demo lucy --players 2 --kid ulises --kid2 silvan --seconds 60 --coins 2000
   _run_check "hands-off player in Sara (rivals + animals only)" "STAGE OK" -- --play sara --seconds 60
   ok "All checks passed"
 }

@@ -14,6 +14,7 @@ var body: StaticBody3D
 var spots: Array[Vector3] = []
 var special_spot := Vector3.ZERO
 var chaser_spawns: Array = []  # [[Vector3, sleeping]]
+var owner_spawn := {}  # {pos, look, yaw, seat_y}: the house owner (a HouseOwner chaser)
 var territory := Rect2()
 var front_z := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -314,15 +315,9 @@ func _cat_tree(x: float, z: float, col: Color) -> void:
 	deco(Vector3(x, 2.8, z), Vector3(1.2, 0.2, 1.2), col, true)
 
 
+## Where the owner starts (seat_y > 0: sitting on a sofa at that height). Stage spawns them.
 func _owner_figure(p: Vector3, look: Dictionary, yaw: float) -> void:
-	var f := Figure.new()
-	f.build(look)
-	stage.add_child(f)
-	f.position = p
-	f.rotation.y = yaw
-	f.leg_l.rotation.x = -1.4
-	f.leg_r.rotation.x = -1.4
-	stage.owners.append(f)
+	owner_spawn = {"pos": Vector3(p.x, 0, p.z), "look": look, "yaw": yaw, "seat_y": p.y}
 
 
 ## House of Sara: a cozy cream house with a living room, kitchen and bedroom. NOOB.
@@ -349,7 +344,6 @@ func _sara() -> void:
 	# living room
 	_sofa(-12, -7.6, Color("#5b8def"))
 	_owner_figure(Vector3(-10.5, 0.55, -7.4), {"skin": Color("#f1c7a5"), "hair": Color("#6b3a1e"), "shirt": Color("#ff6fb5"), "pants": Color("#5b3fa0"), "shoes": Color("#ffffff"), "style": "cap", "cap": Color("#6b3a1e"), "face": "smile", "number": "", "height": 1.0, "head_scale": 1.0}, PI)
-	_name_tag(Vector3(-10.5, 3.2, -7.4), "Sara")
 	_table(-12, -13.5, 3.0, 1.6, 0.55, Color("#8a5a3a"))
 	_plate(Vector3(-12, 0.55, -13.2))
 	block(-12, -19.6, 4.0, 0.8, 1.0, Color("#3b3f46"), false)
@@ -417,7 +411,6 @@ func _lucy() -> void:
 	# front living room
 	_sofa(-14, -22.6, Color("#ff7aa8"))
 	_owner_figure(Vector3(-12.5, 0.55, -22.4), {"skin": Color("#e8b58e"), "hair": Color("#1a1210"), "shirt": Color("#7a5cc2"), "pants": Color("#2b2f3a"), "shoes": Color("#ff6fb5"), "style": "cap", "cap": Color("#1a1210"), "face": "smile", "number": "", "height": 1.0, "head_scale": 1.0}, PI)
-	_name_tag(Vector3(-12.5, 3.2, -22.4), "Lucy")
 	_table(-14, -28.5, 3.0, 1.6, 0.55, Color("#5a3f8a"))
 	_plate(Vector3(-14, 0.55, -28.2))
 	block(18, -24, 5.0, 2.0, 1.4, Color("#1a1d22"), false)  # piano
@@ -512,6 +505,8 @@ func _koga() -> void:
 		[Vector3(16, 0, -75), false], [Vector3(0, 0, -62), false], [Vector3(-8, 0, -88), false],
 		[Vector3(9, 0, -90), false], [Vector3(0, 0, -78), false, "koga"],
 	]
+	# Keeper Gus patrols the cage
+	_owner_figure(Vector3(8, 0, -42), {"skin": Color("#d9a37a"), "hair": Color("#3a2a1e"), "shirt": Color("#c8a86a"), "pants": Color("#3d5a2e"), "shoes": Color("#5a3a22"), "style": "cap", "cap": Color("#4f7a3a"), "face": "smile", "number": "", "height": 1.05, "head_scale": 1.0}, PI)
 	# torches at the gates
 	for t in [Vector3(-4, 0, -34), Vector3(4, 0, -34), Vector3(-31, 0, -56), Vector3(31, 0, -70)]:
 		lm.cylinder(LegoMesh.key(Color("#5a3a22")), Transform3D(Basis(), t + Vector3(0, 1.2, 0)), 0.12, 2.4, 6)
@@ -550,20 +545,6 @@ func _fence(x0: float, z0: float, x1: float, z1: float, gaps: Array, h: float, c
 		cur = maxf(cur, float(g[1]))
 
 
-func _name_tag(p: Vector3, text: String) -> void:
-	var l := Label3D.new()
-	l.text = text
-	l.font = UI.font()
-	l.font_size = 56
-	l.pixel_size = 0.006
-	l.outline_size = 14
-	l.modulate = Color("#ffe1f0")
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.position = p
-	stage.add_child(l)
-
-
-## Mailbox, flowers and a sign at the front of the location, plus the welcome arch.
 func _outside_yard(x0: float, x1: float, z1: float, path_col: Color) -> void:
 	path_stones(0, 48.0, z1 + 1.0, path_col)
 	keep_clear(Rect2(-4, z1, 8, 50 - z1))

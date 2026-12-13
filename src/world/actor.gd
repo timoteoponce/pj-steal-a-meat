@@ -6,6 +6,8 @@ extends CharacterBody3D
 
 const GRAVITY := 28.0
 const BAT_RANGE := 2.4
+const BAT_COMBO_MAX := 3
+const BAT_COMBO_TIME := 4.0
 const BAT_CD := 0.75
 
 var stage: Stage
@@ -34,6 +36,15 @@ var special_cd := 0.0
 var speed_override := 0.0  # CPU kids run at the stage's rival speed
 var rival_traps := 1
 var steals := 0
+## A Super power-up ("speed", "ghost", "giant", "magnet", "shield") and its seconds left.
+var power := ""
+var power_t := 0.0
+## Bat hits in a row: each one makes the bat bigger and stronger (up to BAT_COMBO_MAX). It
+## shrinks back if no hit lands for BAT_COMBO_TIME seconds.
+var bat_combo := 0
+var _combo_t := 0.0
+var _hits := 0
+var _shield: MeshInstance3D
 var deposits := 0
 
 var _was_floor := true
@@ -85,7 +96,11 @@ func kid() -> Dictionary:
 
 
 func run_speed() -> float:
-	var s := speed_override if speed_override > 0.0 else Catalog.BASE_SPEED + Catalog.SPEED_STEP * Save.level("speed") + float(kid()["speed"])
+	var s := speed_override if speed_override > 0.0 else Catalog.BASE_SPEED + Catalog.SPEED_STEP * Save.level("speed", slot) + float(kid()["speed"])
+	if power == "speed":
+		s *= 1.55
+	elif power == "giant":
+		return s * 1.1  # giants carry anything without slowing down
 	if carrying:
 		var weight := clampf(carrying.size - 0.6, 0.2, 1.4)
 		s *= 1.0 - float(kid()["carry_slow"]) * weight - 0.05 * weight
@@ -93,18 +108,26 @@ func run_speed() -> float:
 
 
 func jump_velocity() -> float:
-	var lv := Save.level("jump") if is_player else 0
+	var lv := Save.level("jump", slot) if is_player else 0
 	return Catalog.JUMP_VELOCITY * float(kid()["jump"]) * (1.0 + 0.12 * lv)
 
 
 func traps() -> int:
-	return int(Save.data["traps"]) if is_player else rival_traps
+	return int(Save.prof(slot)["traps"]) if is_player else rival_traps
 
 
 func _physics_process(dt: float) -> void:
 	bat_cd = maxf(bat_cd - dt, 0.0)
 	special_cd = maxf(special_cd - dt, 0.0)
 	invuln = maxf(invuln - dt, 0.0)
+	_tick_power(dt)
+	if _combo_t > 0.0:
+		_combo_t -= dt
+		if _combo_t <= 0.0:
+			_hits = 0
+			if bat_combo > 0:
+				bat_combo = 0
+				_size_bat()
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	if stun > 0.0:
 		stun -= dt
@@ -176,10 +199,13 @@ func _animate_ragdoll(dt: float) -> void:
 		_ragdoll = 0.0
 		figure.rotation.x = lerpf(figure.rotation.x, 0.0, 1.0 - exp(-dt * 10.0))
 		figure.position.y = lerpf(figure.position.y, 0.0, 1.0 - exp(-dt * 10.0))
-	# blink while invulnerable after a hit
+	# blink while invulnerable after a hit; flicker like a ghost while invisible
 	if invuln > 0.0 and stun <= 0.0:
 		_blink += dt
 		figure.visible = fmod(_blink, 0.16) < 0.1
+	elif power == "ghost":
+		_blink += dt
+		figure.visible = fmod(_blink, 0.5) < 0.3
 	else:
 		figure.visible = true
 
@@ -193,6 +219,15 @@ func forward() -> Vector3:
 ## Knocked down by an animal, a bat or a special. Drops whatever it carries.
 func knock(from: Vector3, power := 1.0, stun_time := 1.1, by_animal := false) -> bool:
 	if invuln > 0.0 or stun > 0.0:
+		return false
+	if self.power == "giant":
+		Fx.ring(stage, global_position, Color(1, 0.8, 0.3, 0.7), 2.5, 0.3)
+		return false  # too big to knock over
+	if self.power == "shield":
+		end_power()
+		invuln = 1.0
+		Sfx.play_at("snap", stage.dist_to_listener(global_position), 1.6)
+		Fx.burst(stage, global_position + Vector3.UP * 1.2, [Color("#7fe8ff"), Color.WHITE], 14, 6.0)
 		return false
 	var away := global_position - from
 	away.y = 0
@@ -228,9 +263,10 @@ func respawn() -> void:
 
 # ------------------------------------------------------------------ actions
 
-## Co-op players are a team: their bats, shoves and traps never hit each other.
+## Only yourself: in 2-player games the players are rivals too (own pen, own money), so their
+## bats, shoves and traps hit each other.
 func teammate(o: Actor) -> bool:
-	return o == self or (is_player and o.is_player)
+	return o == self
 
 
 func show_tag(on: bool) -> void:
@@ -243,18 +279,19 @@ func swing_bat() -> void:
 	bat_cd = BAT_CD
 	figure.swing_bat()
 	Sfx.play_at("whoosh", stage.dist_to_listener(global_position), randf_range(0.9, 1.1))
-	var power: float = float(kid()["bat"])
+	var power: float = float(kid()["bat"]) * (1.0 + 0.5 * bat_combo) * (2.0 if self.power == "giant" else 1.0)
+	var reach := BAT_RANGE + 0.6 * bat_combo + (1.0 if self.power == "giant" else 0.0)
 	var hit := false
 	var me := global_position
 	var fwd := forward()
 	for c in stage.chasers:
 		var ch: Chaser = c
-		if _in_front(ch.global_position, BAT_RANGE + ch.radius, fwd):
+		if _in_front(ch.global_position, reach + ch.radius, fwd):
 			ch.stun_hit(me, 1.6 + 0.8 * power, power)
 			hit = true
 	for a in stage.actors:
 		var o: Actor = a
-		if not teammate(o) and _in_front(o.global_position, BAT_RANGE, fwd):
+		if not teammate(o) and _in_front(o.global_position, reach, fwd):
 			if o.knock(me, 0.8 + 0.3 * power, 1.0 + 0.3 * power):
 				hit = true
 				if o.is_player:
@@ -263,7 +300,78 @@ func swing_bat() -> void:
 		Sfx.play_at("bonk", stage.dist_to_listener(me), randf_range(0.9, 1.1))
 		Fx.burst(stage, me + fwd * 1.4 + Vector3.UP, [Color("#ffe14a"), Color.WHITE], 8, 5.0)
 		if is_player:
-			stage.shake(0.25, self)
+			stage.shake(0.25 + 0.1 * bat_combo, self)
+		_combo_hit()
+
+
+## A hit landed: the bat grows (more reach, more power) until it stops hitting for a while.
+func _combo_hit() -> void:
+	_combo_t = BAT_COMBO_TIME
+	_hits += 1
+	var lvl := clampi(_hits - 1, 0, BAT_COMBO_MAX)  # the 2nd hit in a row starts growing it
+	if lvl == bat_combo:
+		return
+	bat_combo = lvl
+	_size_bat()
+	stage.note_combo(lvl)
+	var words := ["", "BIG BAT!", "BIGGER BAT!", "MEGA BAT!!"]
+	Fx.float_text(stage, global_position + Vector3.UP * (figure.total_height() + 1.0), words[bat_combo], Color("#ffd23d"), 80 + bat_combo * 15, 0.9, 0.9)
+	Fx.burst(stage, figure.bat.global_position, [Color("#ffd23d"), Color("#c8843a")], 6 + bat_combo * 3, 4.0)
+	Sfx.play_at("hup", stage.dist_to_listener(global_position), 1.0 + bat_combo * 0.15)
+
+
+func _size_bat() -> void:
+	var tw := figure.bat.create_tween()
+	tw.tween_property(figure.bat, "scale", Vector3.ONE * (1.0 + 0.45 * bat_combo), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# ------------------------------------------------------------------ supers (power-ups)
+
+func give_power(kind: String, seconds: float) -> void:
+	end_power()
+	power = kind
+	power_t = seconds
+	match kind:
+		"giant":
+			figure.create_tween().tween_property(figure, "scale", Vector3.ONE * 1.6, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		"shield":
+			_shield = MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 1.1
+			sm.height = 2.2 + figure.total_height() * 0.6
+			_shield.mesh = sm
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.45, 0.9, 1.0, 0.25)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.emission_enabled = true
+			mat.emission = Color(0.3, 0.8, 1.0)
+			mat.emission_energy_multiplier = 0.6
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_shield.material_override = mat
+			_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_shield.position.y = figure.total_height() * 0.5
+			add_child(_shield)
+
+
+func end_power() -> void:
+	if power == "giant":
+		figure.create_tween().tween_property(figure, "scale", Vector3.ONE, 0.3)
+	if is_instance_valid(_shield):
+		_shield.queue_free()
+	_shield = null
+	power = ""
+	power_t = 0.0
+
+
+func _tick_power(dt: float) -> void:
+	if power == "":
+		return
+	power_t -= dt
+	if power == "speed" and velocity.length() > 4.0 and randf() < 0.35:
+		Fx.dust(stage, global_position, 1, Color(1.0, 0.85, 0.3, 0.7), 0.5)
+	if power_t <= 0.0:
+		end_power()
+		Sfx.play_at("whoosh", stage.dist_to_listener(global_position), 0.7)
 
 
 func _in_front(p: Vector3, reach: float, fwd: Vector3) -> bool:
@@ -281,7 +389,7 @@ func drop_trap() -> void:
 			stage.hud_of(self).message("No bear traps left! Buy more in the SHOP", Color("#ff7a59"), 1.8)
 		return
 	if is_player:
-		Save.data["traps"] = int(Save.data["traps"]) - 1
+		Save.prof(slot)["traps"] = int(Save.prof(slot)["traps"]) - 1
 	else:
 		rival_traps -= 1
 	stage.place_trap(self, global_position - forward() * 1.2)

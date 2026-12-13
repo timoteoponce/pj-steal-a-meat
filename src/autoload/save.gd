@@ -1,6 +1,8 @@
 extends Node
 ## Persistent profile: coins, upgrades, the pen (meats cooking + Meat Buddies), unlocked stages,
 ## chosen kid and settings. Test runs use a throwaway file so they never touch real progress.
+## Player 2 has a wallet and pen of their own in data["p2"]: every economy function takes a slot
+## (0 = player 1, the top-level keys; 1 = player 2). Stages unlocked and settings are shared.
 
 const PATH := "user://steal_a_meat_save.json"
 const TEST_PATH := "user://steal_a_meat_test_save.json"
@@ -37,10 +39,22 @@ func defaults() -> Dictionary:
 		"pad_map": {},
 		"unlocked": ["sara"],
 		"pen": [],  # [{meat, size, cook (seconds left; <= 0 means it is a buddy)}]
+		"p2": wallet_defaults(),
 		"last_seen": 0,
 		"tips": {},
 		"settings": {"music": 0.7, "sfx": 0.9, "fullscreen": false, "tips": true, "cam_sens": 1.0, "stop_motion": true},
 	}
+
+
+## The per-player part of a profile (player 2's lives in data["p2"]).
+func wallet_defaults() -> Dictionary:
+	return {"coins": 0.0, "bank": 0.0, "earned_total": 0.0, "steals": 0,
+		"upgrades": {"speed": 0, "jump": 0, "slots": 0}, "traps": 3, "pen": []}
+
+
+## Player 1's wallet is the top level of data; player 2's is data["p2"].
+func prof(slot := 0) -> Dictionary:
+	return data["p2"] if slot == 1 else data
 
 
 func load_game() -> void:
@@ -60,11 +74,19 @@ func load_game() -> void:
 		data["kid2"] = "charlie"
 	if not data["pad_map"] is Dictionary:
 		data["pad_map"] = {}
-	var pen: Array = []
-	for e in data["pen"]:
-		if e is Dictionary and Catalog.MEATS.has(str(e.get("meat", ""))):
-			pen.append({"meat": str(e["meat"]), "size": float(e.get("size", 1.0)), "cook": float(e.get("cook", 0.0))})
-	data["pen"] = pen.slice(0, slots())
+	if not data["p2"] is Dictionary:
+		data["p2"] = wallet_defaults()
+	var w := wallet_defaults()
+	for k in w:
+		if not data["p2"].has(k):
+			data["p2"][k] = w[k]
+	for slot in 2:
+		var pr := prof(slot)
+		var pen: Array = []
+		for e in pr["pen"]:
+			if e is Dictionary and Catalog.MEATS.has(str(e.get("meat", ""))):
+				pen.append({"meat": str(e["meat"]), "size": float(e.get("size", 1.0)), "cook": float(e.get("cook", 0.0))})
+		pr["pen"] = pen.slice(0, slots(slot))
 	_offline_income()
 	apply_settings()
 
@@ -76,13 +98,16 @@ func _offline_income() -> void:
 	if last <= 0 or now <= last:
 		return
 	var away := minf(float(now - last), OFFLINE_CAP)
-	var earned := income_per_sec() * away * OFFLINE_RATE
-	# meats left cooking finish while you are away
-	for e in data["pen"]:
-		e["cook"] = float(e["cook"]) - float(now - last)
-	if earned >= 1.0:
-		offline_earned = earned
-		data["bank"] = float(data["bank"]) + earned
+	for slot in 2:
+		var pr := prof(slot)
+		var earned := income_per_sec(slot) * away * OFFLINE_RATE
+		# meats left cooking finish while you are away
+		for e in pr["pen"]:
+			e["cook"] = float(e["cook"]) - float(now - last)
+		if earned >= 1.0:
+			if slot == 0:
+				offline_earned = earned
+			pr["bank"] = float(pr["bank"]) + earned
 
 
 func save_game() -> void:
@@ -116,44 +141,45 @@ func apply_settings() -> void:
 
 # ------------------------------------------------------------------ economy
 
-func coins() -> float:
-	return float(data["coins"])
+func coins(slot := 0) -> float:
+	return float(prof(slot)["coins"])
 
 
-func add_coins(n: float) -> void:
-	data["coins"] = coins() + n
-	data["earned_total"] = float(data["earned_total"]) + maxf(n, 0.0)
+func add_coins(n: float, slot := 0) -> void:
+	var pr := prof(slot)
+	pr["coins"] = coins(slot) + n
+	pr["earned_total"] = float(pr["earned_total"]) + maxf(n, 0.0)
 
 
-func spend(n: float) -> bool:
-	if coins() < n:
+func spend(n: float, slot := 0) -> bool:
+	if coins(slot) < n:
 		return false
-	data["coins"] = coins() - n
+	prof(slot)["coins"] = coins(slot) - n
 	save_game()
 	return true
 
 
-func level(up: String) -> int:
-	return int(data["upgrades"].get(up, 0))
+func level(up: String, slot := 0) -> int:
+	return int(prof(slot)["upgrades"].get(up, 0))
 
 
-func buy_upgrade(up: String) -> bool:
+func buy_upgrade(up: String, slot := 0) -> bool:
 	var u: Dictionary = Catalog.UPGRADES[up]
-	var lvl := level(up) if up != "traps" else 0
+	var lvl := level(up, slot) if up != "traps" else 0
 	if up != "traps" and lvl >= int(u["max"]):
 		return false
-	if not spend(Catalog.upgrade_cost(up, lvl)):
+	if not spend(Catalog.upgrade_cost(up, lvl), slot):
 		return false
 	if up == "traps":
-		data["traps"] = int(data["traps"]) + 3
+		prof(slot)["traps"] = int(prof(slot)["traps"]) + 3
 	else:
-		data["upgrades"][up] = lvl + 1
+		prof(slot)["upgrades"][up] = lvl + 1
 	save_game()
 	return true
 
 
-func slots() -> int:
-	return Catalog.START_SLOTS + level("slots")
+func slots(slot := 0) -> int:
+	return Catalog.START_SLOTS + level("slots", slot)
 
 
 func is_unlocked(stage_id: String) -> bool:
@@ -170,9 +196,9 @@ func unlock_stage(stage_id: String) -> bool:
 	return true
 
 
-func income_per_sec() -> float:
+func income_per_sec(slot := 0) -> float:
 	var t := 0.0
-	for e in data["pen"]:
+	for e in prof(slot)["pen"]:
 		if float(e["cook"]) <= 0.0:
 			t += Catalog.income(e["meat"], float(e["size"]))
 	return t

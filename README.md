@@ -57,6 +57,29 @@ button** to lock your pen with lasers for 40 s. You can raid their pens too.
 | **MEDIUM** | House of Lucy ($750 to unlock) | 9 fast cats + **Big Mittens** | Bigger purple house, narrow doors, 6 rooms. Mittens guards the kitchen. |
 | **HIGH MEDIUM** | Cage of Koga ($4,000 to unlock) | 7 wolves + **Koga**, the alpha | A fenced wolf yard in a dark forest at night. Wolves howl and the pack joins the chase. |
 
+### Angry owners
+
+Sara and Lucy are home, and **Keeper Gus** looks after the wolves. They sit or stroll around, but
+they lose their temper often: on a timer, and almost always when someone grabs meat near them.
+Their face turns furious and red, steam puffs from their head, they yell and hunt through the
+house for intruders. If they catch you: **POW!** You get punched and drop your meat. Bonk them with
+the bat to stop them for a moment, or run out of the house (they don't follow you far).
+
+### Supers and suppers
+
+- **Supers** are glowing power-up bricks that pop up at random, in the yard and in the house.
+  Whoever touches one first gets the power (CPU kids too!): **SUPER SPEED**, **GHOST** (animals and
+  owners can't see you), **GIANT** (nothing knocks you over, huge bat, no slowdown carrying),
+  **QUICK HANDS** (steal in a flash from farther away) and **SHIELD** (blocks the next hit).
+- **SUPPER TIME!** Every minute and a half or so, the owner lays a checkered tablecloth full of
+  good meat somewhere in the house for 45 seconds. An orange SUPPER arrow points to it. The
+  owner guards it, furious.
+
+### The bat gets bigger
+
+Land hits in a row and your bat grows: the 2nd hit makes a **BIG BAT**, then **BIGGER BAT**, then
+**MEGA BAT**, each one longer and stronger. Stop hitting for 4 seconds and it shrinks back.
+
 The higher the level, the faster everything is: animals, CPU kids, and the meat they guard
 (Golden T-Bones, Mega Hams… and a very rare **Rainbow Kebab**). Every 70–100 s a special meat
 appears with a fanfare.
@@ -85,9 +108,10 @@ and each player presses **Cross ✕** on their own pad to join. With one pad, th
 a player too (press **Space**). Pick your kid with **left/right**, press **✕** when ready, then
 choose the stage.
 
-The screen splits in two, one camera and one set of buttons per player. You are a team: one pen,
-one wallet and the same shop upgrades. Your bats, shoves and traps never hit each other. Either
-player can pause (**Start**), and the menu opens on that side.
+The screen splits in two, one camera and one set of buttons per player. Each player has **their
+own pen, money and upgrades** (player 2's are saved too), so it's a race to get richer. You can
+raid each other's pens and bonk each other with the bat! Either player can pause (**Start**), and
+the menu opens on that side.
 
 ## Controls
 

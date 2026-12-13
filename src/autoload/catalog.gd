@@ -58,6 +58,8 @@ const STAGES := {
 		"unlock": 0, "rivals": 2, "rival_speed": 7.2, "music": "sara",
 		"pool": {"sausage": 40, "drumstick": 30, "meatball": 18, "steak": 10, "ham": 2},
 		"special": ["ham", "ribs"], "spots": 5,
+		# the angry owner: run speed, how far they see, seconds between fits of anger
+		"owner": {"name": "Sara", "speed": 6.4, "sight": 9.0, "anger": [16.0, 28.0]},
 	},
 	"lucy": {
 		"name": "House of Lucy", "level": "MEDIUM", "color": Color("#ffa630"),
@@ -66,6 +68,7 @@ const STAGES := {
 		"unlock": 750, "rivals": 3, "rival_speed": 9.0, "music": "lucy",
 		"pool": {"drumstick": 18, "meatball": 24, "steak": 26, "ham": 18, "ribs": 11, "tbone": 3},
 		"special": ["tbone", "turkey"], "spots": 6,
+		"owner": {"name": "Lucy", "speed": 8.2, "sight": 11.0, "anger": [11.0, 20.0]},
 	},
 	"koga": {
 		"name": "Cage of Koga", "level": "HIGH MEDIUM", "color": Color("#e5484d"),
@@ -74,9 +77,26 @@ const STAGES := {
 		"unlock": 4000, "rivals": 3, "rival_speed": 10.5, "music": "koga",
 		"pool": {"steak": 14, "ham": 24, "ribs": 25, "tbone": 20, "turkey": 13, "golden": 4},
 		"special": ["golden", "megaham"], "spots": 7,
+		"owner": {"name": "Keeper Gus", "speed": 9.6, "sight": 12.0, "anger": [9.0, 16.0]},
 	},
 }
 const STAGE_ORDER := ["sara", "lucy", "koga"]
+
+## Supers: power-up bricks that pop up at random. Anyone who touches one gets the power.
+const POWERS := {
+	"speed": {"name": "SUPER SPEED", "color": Color("#ffd23d"), "seconds": 8.0, "icon": ">>"},
+	"ghost": {"name": "GHOST", "color": Color("#c9d6ff"), "seconds": 8.0, "icon": "?"},
+	"giant": {"name": "GIANT", "color": Color("#ff5a4a"), "seconds": 10.0, "icon": "!!"},
+	"magnet": {"name": "QUICK HANDS", "color": Color("#b05cff"), "seconds": 12.0, "icon": "+"},
+	"shield": {"name": "SHIELD", "color": Color("#33d1ff"), "seconds": 20.0, "icon": "O"},
+}
+const POWER_DESC := {
+	"speed": "You run much faster!",
+	"ghost": "Animals and owners can't see you!",
+	"giant": "Nothing can knock you over, and your bat is HUGE!",
+	"magnet": "Steal meat in a flash, from farther away!",
+	"shield": "Blocks the next hit!",
+}
 
 const BASE_SPEED := 8.0
 const SPEED_STEP := 0.75

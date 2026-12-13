@@ -283,6 +283,17 @@ func _make_sounds() -> void:
 	sounds["sneeze"] = _wav(_seq([_voice(0.42, [Vector2(0, 260), Vector2(0.7, 420), Vector2(1, 460)], [1.0, 0.6, 0.35, 0.2], 6.0, 0.02, 0.15, 0.32, 0.08, 0.05), _silence(0.05), _mix(_hiss(0.35, 1.0, 6, 0.005), _voice(0.2, [Vector2(0, 520), Vector2(1, 300)], [1.0, 0.4], 0, 0, 0.3, 0.3, 0.005, 0.1))]))
 	sounds["tantrum"] = _wav(_voice(1.0, [Vector2(0, 520), Vector2(0.15, 780), Vector2(0.5, 700), Vector2(0.8, 820), Vector2(1, 500)], [1.0, 0.7, 0.5, 0.3, 0.2], 8.0, 0.06, 0.12, 0.35, 0.03, 0.2))
 	sounds["hup"] = _wav(_voice(0.18, [Vector2(0, 220), Vector2(1, 180)], [1.0, 0.6, 0.3], 0, 0, 0.15, 0.4, 0.01, 0.08))
+	# an adult yelling "HEY!": low, harsh, rising then falling, lots of harmonics
+	sounds["yell"] = _wav(_mix(_voice(0.55, [Vector2(0, 170), Vector2(0.18, 260), Vector2(0.5, 240), Vector2(1, 150)], [1.0, 0.9, 0.7, 0.55, 0.4, 0.3], 6.0, 0.04, 0.2, 0.5, 0.02, 0.15), _hiss(0.2, 0.12, 8.0)))
+	sounds["grumble"] = _wav(_voice(0.7, [Vector2(0, 120), Vector2(0.3, 140), Vector2(0.6, 110), Vector2(1, 100)], [1.0, 0.8, 0.6, 0.4], 9.0, 0.08, 0.25, 0.35, 0.05, 0.2))
+	# a cartoon punch: thump + slap crack
+	sounds["punch"] = _wav(_mix(_mix(_tone(0.25, 140, 45, 0, 0.7, 9), _hiss(0.09, 0.5, 30.0, 0.001)), _tone(0.12, 2400, 900, 3, 0.2, 18)))
+	# power-up: a fast rising arpeggio with sparkle
+	var pw := _tone(0.12, 523, 523, 1, 0.3, 6)
+	pw = _mix(pw, _tone(0.12, 659, 659, 1, 0.3, 6), int(0.07 * RATE))
+	pw = _mix(pw, _tone(0.14, 784, 784, 1, 0.3, 6), int(0.14 * RATE))
+	pw = _mix(pw, _tone(0.35, 1046, 1568, 1, 0.3, 5), int(0.21 * RATE))
+	sounds["power"] = _wav(pw)
 	sounds["ouch"] = _wav(_voice(0.3, [Vector2(0, 600), Vector2(0.2, 750), Vector2(1, 380)], [1.0, 0.5, 0.25], 10, 0.03, 0.08, 0.35, 0.01, 0.12))
 	# animals
 	sounds["meow"] = _wav(_voice(0.45, [Vector2(0, 520), Vector2(0.35, 880), Vector2(0.7, 760), Vector2(1, 560)], [0.6, 1.0, 0.5, 0.25], 6, 0.015, 0.05, 0.35, 0.04, 0.15))

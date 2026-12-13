@@ -17,6 +17,7 @@ var sight := 7.0
 var radius := 0.5
 var is_boss := false
 var state := WANDER
+var wander_mul := 0.35  # wandering speed, as a share of the chase speed
 var target: Actor
 var _path := PackedVector3Array()
 var _path_t := 0.0
@@ -48,19 +49,7 @@ func setup(st: Stage, k: String, variant: int, pos: Vector3, terr: Rect2, def: D
 	state = SLEEP if sleeping else WANDER
 	_t = _rng.randf_range(0.0, 2.0)
 	_voice_t = _rng.randf_range(3.0, 12.0)
-	_bang = Label3D.new()
-	_bang.text = "!"
-	_bang.font = UI.font()
-	_bang.font_size = 160
-	_bang.pixel_size = 0.008
-	_bang.outline_size = 28
-	_bang.modulate = Color("#ff3b30")
-	_bang.outline_modulate = Color.WHITE
-	_bang.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bang.no_depth_test = true
-	_bang.position.y = 2.0 if not is_boss else 1.6
-	_bang.visible = false
-	add_child(_bang)
+	_make_bang(2.0 if not is_boss else 1.6)
 	if is_boss:
 		var tag := Label3D.new()
 		tag.text = "BIG MITTENS" if k == "mittens" else "KOGA"
@@ -72,6 +61,35 @@ func setup(st: Stage, k: String, variant: int, pos: Vector3, terr: Rect2, def: D
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.position.y = 1.35
 		add_child(tag)
+
+
+func _make_bang(y: float) -> void:
+	_bang = Label3D.new()
+	_bang.text = "!"
+	_bang.font = UI.font()
+	_bang.font_size = 160
+	_bang.pixel_size = 0.008
+	_bang.outline_size = 28
+	_bang.modulate = Color("#ff3b30")
+	_bang.outline_modulate = Color.WHITE
+	_bang.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bang.no_depth_test = true
+	_bang.position.y = y
+	_bang.visible = false
+	add_child(_bang)
+
+
+## The model (overridden by HouseOwner, which is a minifig).
+func _body() -> Node3D:
+	return critter
+
+
+func _animate(dt: float, spd: float, mode: String) -> void:
+	critter.animate(dt, spd / 6.0, mode)
+
+
+func _wander_goal() -> Vector3:
+	return stage.nav.random_free(territory.grow(-1.0), _rng)
 
 
 func _rngf(a: float, b: float) -> float:
@@ -99,9 +117,9 @@ func _process(dt: float) -> void:
 		WANDER:
 			if _t <= 0.0 or _path.is_empty():
 				_t = _rng.randf_range(2.5, 6.0)
-				_goal = stage.nav.random_free(territory.grow(-1.0), _rng)
+				_goal = _wander_goal()
 				_path = stage.nav.path(global_position, _goal)
-			moving_speed = _follow(dt, speed * 0.35)
+			moving_speed = _follow(dt, speed * wander_mul)
 			_look_for_kids()
 		ALERT:
 			mode = "alert"
@@ -149,16 +167,20 @@ func _process(dt: float) -> void:
 				state = RETURN
 				_t = 12.0
 				_path = PackedVector3Array()
-	critter.animate(dt, moving_speed / 6.0, mode)
+	_animate(dt, moving_speed, mode)
 	_voice_t -= dt
 	if _voice_t <= 0.0:
 		_voice_t = _rng.randf_range(6.0, 16.0)
-		if state == WANDER or state == SLEEP:
-			var d := stage.dist_to_listener(global_position)
-			if kind == "wolf" or kind == "koga":
-				Sfx.play_at("growl" if state == WANDER else "purr", d, _rng.randf_range(0.8, 1.1), 18.0)
-			else:
-				Sfx.play_at("meow" if state == WANDER else "purr", d, _rng.randf_range(0.9, 1.4) * (0.7 if is_boss else 1.0), 18.0)
+		_idle_voice()
+
+
+func _idle_voice() -> void:
+	if state == WANDER or state == SLEEP:
+		var d := stage.dist_to_listener(global_position)
+		if kind == "wolf" or kind == "koga":
+			Sfx.play_at("growl" if state == WANDER else "purr", d, _rng.randf_range(0.8, 1.1), 18.0)
+		else:
+			Sfx.play_at("meow" if state == WANDER else "purr", d, _rng.randf_range(0.9, 1.4) * (0.7 if is_boss else 1.0), 18.0)
 
 
 func _look_for_kids() -> void:
@@ -166,7 +188,7 @@ func _look_for_kids() -> void:
 	var best_d := 1e9
 	for a in stage.actors:
 		var o: Actor = a
-		if o.stun > 0.0 or o.invuln > 0.0:
+		if o.stun > 0.0 or o.invuln > 0.0 or o.power == "ghost":
 			continue
 		var d := o.global_position.distance_to(global_position)
 		var s := sight * (1.4 if o.carrying else 1.0)
@@ -202,9 +224,14 @@ func spot(a: Actor, call_pack := true) -> void:
 	_bang.scale = Vector3.ONE * 0.2
 	var tw := _bang.create_tween()
 	tw.tween_property(_bang, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var d := stage.dist_to_listener(global_position)
 	if a.is_player:
 		Sfx.play("spotted", 1.0, -2.0)
+	_spot_sound(a, call_pack)
+	stage.on_spotted(self, a)
+
+
+func _spot_sound(a: Actor, call_pack: bool) -> void:
+	var d := stage.dist_to_listener(global_position)
 	if kind == "wolf" or kind == "koga":
 		Sfx.play_at("howl" if call_pack else "bark", d, _rng.randf_range(0.9, 1.1) * (0.8 if is_boss else 1.0), 40.0)
 		if call_pack:
@@ -215,12 +242,11 @@ func spot(a: Actor, call_pack := true) -> void:
 					o.spot(a, false)
 	else:
 		Sfx.play_at("meow_angry" if _rng.randf() < 0.6 else "hiss", d, _rng.randf_range(0.9, 1.2) * (0.7 if is_boss else 1.0), 30.0)
-	stage.on_spotted(self, a)
 
 
 func _do_chase(dt: float) -> float:
 	_chase_t += dt
-	if not is_instance_valid(target) or target.stun > 0.0 or target.invuln > 0.0:
+	if not is_instance_valid(target) or target.stun > 0.0 or target.invuln > 0.0 or target.power == "ghost":
 		_give_up()
 		return 0.0
 	var tp := target.global_position
@@ -317,7 +343,7 @@ func _slide(dt: float) -> void:
 ## Bonked by a bat, shoved or sneezed on.
 func stun_hit(from: Vector3, t: float, push := 1.0) -> void:
 	if state == SLEEP:
-		critter.animate(0.0, 0.0, "walk")
+		_animate(0.0, 0.0, "walk")
 	var away := global_position - from
 	away.y = 0
 	away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
@@ -326,7 +352,7 @@ func stun_hit(from: Vector3, t: float, push := 1.0) -> void:
 	_t = t * (0.6 if is_boss else 1.0)
 	target = null
 	_bang.visible = false
-	Fx.stars(critter, 1.2, _t)
+	Fx.stars(_body(), 1.2, _t)
 	var d := stage.dist_to_listener(global_position)
 	Sfx.play_at("yelp" if kind == "wolf" or kind == "koga" else "hiss", d, _rng.randf_range(1.0, 1.3))
 
@@ -337,7 +363,7 @@ func snare(t: float) -> void:
 	_t = t
 	target = null
 	_bang.visible = false
-	Fx.stars(critter, 1.2, t)
+	Fx.stars(_body(), 1.2, t)
 
 
 ## Runs away from a point (Silvan's tantrum).

@@ -3,7 +3,8 @@ extends Node3D
 ## A kid's base: a fenced yard with grills. Stolen meat dropped here cooks, then hatches into a
 ## Meat Buddy that earns coins every second. The player's pen also has a collect pad (step on it
 ## to bank the earnings) and a lock button (laser bars keep thieves out for a while).
-## The player's entries ARE Save.data["pen"], so the pen is the same in every stage.
+## A player's entries ARE their saved pen (Save.prof(slot)["pen"]), so it is the same in every
+## stage. In 2-player games each player has a pen (and money) of their own.
 
 const W := 14.0
 const D := 10.0
@@ -31,20 +32,29 @@ var _pad_mat: StandardMaterial3D
 var _t := 0.0
 var _on_pad := false
 var _on_lock := false
+var slot := 0  # whose saved pen (players only)
+var alarm_t := 0.0  # a thief got in: the owner's HUD points here
 
 
-func setup(st: Stage, pos: Vector3, col: Color, nm: String, player: bool) -> void:
+func setup(st: Stage, pos: Vector3, col: Color, nm: String, player: bool, s := 0) -> void:
 	stage = st
+	slot = s
 	position = pos
 	color = col
 	is_player = player
 	if player:
-		entries = Save.data["pen"]
-		capacity = Save.slots()
+		entries = Save.prof(slot)["pen"]
+		capacity = Save.slots(slot)
 	else:
 		capacity = 4
 	_build_fence(nm)
 	_refresh_slots()
+
+
+## A banner for this pen's owner only.
+func _tell(text: String, col: Color, dur: float) -> void:
+	if owner_actor and owner_actor.is_player:
+		stage.hud_of(owner_actor).message(text, col, dur)
 
 
 func gate_position() -> Vector3:
@@ -175,7 +185,7 @@ func _refresh_slots() -> void:
 	for s in _slots:
 		s["root"].queue_free()
 	_slots.clear()
-	capacity = Save.slots() if is_player else capacity
+	capacity = Save.slots(slot) if is_player else capacity
 	for i in capacity:
 		var root := Node3D.new()
 		add_child(root)
@@ -264,7 +274,7 @@ func add(meat_id: String, size: float) -> bool:
 		var price := Catalog.income(sold["meat"], float(sold["size"])) * 15.0
 		entries.remove_at(weakest)
 		if is_player:
-			Save.add_coins(price)
+			Save.add_coins(price, slot)
 			Fx.float_text(stage, slot_world(weakest) + Vector3.UP * 2, "SOLD +%s" % Catalog.money(price), Color("#7dff8a"))
 		for k in range(weakest, entries.size() + 1):
 			_show_entry(k)
@@ -313,6 +323,7 @@ func take(i: int) -> Dictionary:
 
 
 func _process(dt: float) -> void:
+	alarm_t = maxf(alarm_t - dt, 0.0)
 	_t += dt
 	lock_cd = maxf(lock_cd - dt, 0.0)
 	if locked_t > 0.0:
@@ -321,7 +332,7 @@ func _process(dt: float) -> void:
 			lock_cd = LOCK_COOLDOWN
 			if is_player:
 				Sfx.play("unlock")
-				stage.msg("Your pen is UNLOCKED", Color("#ffb3c0"), 1.6)
+				_tell("Your pen is UNLOCKED", Color("#ffb3c0"), 1.6)
 	if _lasers:
 		_lasers.visible = locked_t > 0.0
 		if _lasers.visible:
@@ -350,7 +361,7 @@ func _process(dt: float) -> void:
 				lab.text = "%s/s" % Catalog.money(Catalog.income(e["meat"], float(e["size"])))
 				lab.modulate = Color("#7dff8a")
 	if is_player:
-		Save.data["bank"] = float(Save.data["bank"]) + income * dt
+		Save.prof(slot)["bank"] = float(Save.prof(slot)["bank"]) + income * dt
 		_update_pads()
 
 
@@ -363,13 +374,13 @@ func _hatch(i: int) -> void:
 		if is_player:
 			Sfx.play("hatch")
 			var e: Dictionary = entries[i]
-			stage.msg("A %s BUDDY is ready! +%s/s" % [Catalog.meat(e["meat"])["name"].to_upper(), Catalog.money(Catalog.income(e["meat"], float(e["size"])))], Color("#7dff8a"), 2.4)
+			_tell("A %s BUDDY is ready! +%s/s" % [Catalog.meat(e["meat"])["name"].to_upper(), Catalog.money(Catalog.income(e["meat"], float(e["size"])))], Color("#7dff8a"), 2.4)
 			stage.tip("collect", "Buddies make money! Step on the GREEN PAD by your pen to collect it.", 2)
 			Save.save_game()
 
 
 func _update_pads() -> void:
-	var bank := float(Save.data["bank"])
+	var bank := float(Save.prof(slot)["bank"])
 	_bank_label.text = "%s\nCOLLECT" % Catalog.money(bank)
 	_pad_mat.emission_energy_multiplier = 0.6 + 0.5 * sin(_t * 4.0) if bank >= 1.0 else 0.2
 	if locked_t > 0.0:
@@ -387,8 +398,8 @@ func _update_pads() -> void:
 	var on_lock := false
 	for x in stage.players:
 		var pl: Actor = x
-		if pl.global_position.y >= 1.0:
-			continue
+		if pl != owner_actor or pl.global_position.y >= 1.0:
+			continue  # only the owner can collect or lock
 		on_pad = on_pad or Vector2(pl.global_position.x - collect_pad_position().x, pl.global_position.z - collect_pad_position().z).length() < 1.5
 		on_lock = on_lock or Vector2(pl.global_position.x - lock_pad_position().x, pl.global_position.z - lock_pad_position().z).length() < 1.3
 	if on_pad and not _on_pad and bank >= 1.0:
@@ -400,16 +411,16 @@ func _update_pads() -> void:
 
 
 func collect() -> void:
-	var bank := floorf(float(Save.data["bank"]))
+	var bank := floorf(float(Save.prof(slot)["bank"]))
 	if bank < 1.0:
 		return
-	Save.data["bank"] = float(Save.data["bank"]) - bank
-	Save.add_coins(bank)
+	Save.prof(slot)["bank"] = float(Save.prof(slot)["bank"]) - bank
+	Save.add_coins(bank, slot)
 	Save.save_game()
 	Sfx.play("cash")
 	Fx.coins(stage, collect_pad_position() + Vector3.UP * 0.3, clampi(int(bank / 5.0) + 6, 6, 30))
 	Fx.float_text(stage, collect_pad_position() + Vector3.UP * 2.6, "+%s" % Catalog.money(bank), Color("#7dff8a"), 120)
-	stage.bump_coins()
+	stage.hud_of(owner_actor).bump_coins()
 
 
 func lock() -> void:
@@ -421,4 +432,4 @@ func lock() -> void:
 	Sfx.play("lock")
 	Fx.ring(stage, gate_position(), Color(1, 0.2, 0.3, 0.8), 4.0)
 	if is_player:
-		stage.msg("PEN LOCKED for %ds! Thieves can't get in." % int(LOCK_TIME), Color("#ff8fa3"), 2.0)
+		_tell("PEN LOCKED for %ds! Thieves can't get in." % int(LOCK_TIME), Color("#ff8fa3"), 2.0)

@@ -1,7 +1,7 @@
 extends Screen
 ## 2-player lobby: each player presses ✕ / Start on their own pad (or Space / Enter on the
 ## keyboard) to join, picks a kid with left/right, and presses ✕ again when ready. When both are
-## ready they share one pen and one wallet in split-screen co-op.
+## ready they play split-screen, each with a pen and money of their own (Save.prof(slot)).
 ## Input is read raw per device here (not through ui_* actions) so the two pads never mix.
 
 const KIDS := ["ulises", "charlie", "silvan"]
@@ -19,7 +19,7 @@ func build() -> void:
 	UI.pin(title, 0.5, 0, -400, 18, 800, 80)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(title)
-	var sub := UI.label("Team up! You share one pen and all the money.", 22, Color("#fff4c2"), 6)
+	var sub := UI.label("Each of you gets your own pen and your own money. Who gets richer?", 22, Color("#fff4c2"), 6)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.pin(sub, 0.5, 0, -400, 96, 800, 34)
 	add_child(sub)

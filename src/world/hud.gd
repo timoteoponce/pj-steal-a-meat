@@ -26,6 +26,7 @@ var _tip_t := 0.0
 var _overlay: Overlay
 var _abilities: Array = []  # [{action, label, panel, shade}]
 var _run_home: Label
+var _power: Label
 var shop: PanelContainer
 var pause_panel: PanelContainer
 var _shop_buttons := {}
@@ -87,6 +88,11 @@ func _ready() -> void:
 	UI.pin(_run_home, 0.5, 0, -300, 52, 600, 60)
 	_run_home.visible = false
 	root.add_child(_run_home)
+	_power = UI.label("", 30, Color.WHITE, 10)
+	_power.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.pin(_power, 0.5, 0, -300, 110, 600, 44)
+	_power.visible = false
+	root.add_child(_power)
 	_pen = UI.label("", 20, Color.WHITE, 6)
 	_pen.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UI.pin(_pen, 1, 0, -320, 16, 300, 60)
@@ -95,7 +101,7 @@ func _ready() -> void:
 	_banner = UI.label("", 34, Color.WHITE, 12)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UI.pin(_banner, 0.5, 0.22, -480, -40, 960, 120)
+	UI.pin(_banner, 0.5, 0.36, -480, -40, 960, 120)  # below the tip box (top-right)
 	_banner.visible = false
 	root.add_child(_banner)
 	# steal prompt (bottom-center)
@@ -169,24 +175,34 @@ func _process(dt: float) -> void:
 	_t += dt
 	var p := actor
 	_coin_scale = lerpf(_coin_scale, 1.0, dt * 8.0)
-	_coins.text = Catalog.money(Save.coins())
+	_coins.text = Catalog.money(Save.coins(slot))
 	_coins.pivot_offset = Vector2(0, _coins.size.y * 0.5)
 	_coins.scale = Vector2.ONE * _coin_scale
-	var ips := Save.income_per_sec()
+	var ips := Save.income_per_sec(slot)
 	_income.text = "+%s/s from %d buddies" % [Catalog.money(ips), _buddy_count()] if ips > 0.0 else "Steal meat to get buddies!"
-	_bank.text = "Waiting at your pen: %s" % Catalog.money(float(Save.data["bank"])) if float(Save.data["bank"]) >= 1.0 else ""
+	var bank := float(Save.prof(slot)["bank"])
+	_bank.text = "Waiting at your pen: %s" % Catalog.money(bank) if bank >= 1.0 else ""
 	var sd := stage.stage_def()
 	_stage_pill.text = "%s  ·  %s" % [sd["name"].to_upper(), sd["level"]]
 	_stage_pill.add_theme_color_override("font_color", sd["color"])
-	_pen.text = "Pen %d/%d\nSpeed Lv %d" % [Save.data["pen"].size(), Save.slots(), Save.level("speed")]
+	_pen.text = "Pen %d/%d\nSpeed Lv %d" % [Save.prof(slot)["pen"].size(), Save.slots(slot), Save.level("speed", slot)]
 	if p:
 		_run_home.visible = p.carrying != null
 		if _run_home.visible:
 			_run_home.text = "RUN HOME!  %s" % p.carrying.describe()
 			_run_home.modulate.a = 0.75 + 0.25 * sin(_t * 8.0)
+		_power.visible = p.power != ""
+		if _power.visible:
+			var pd: Dictionary = Catalog.POWERS[p.power]
+			_power.text = "%s  %ds" % [pd["name"], ceili(p.power_t)]
+			_power.add_theme_color_override("font_color", pd["color"])
+			_power.modulate.a = 1.0 if p.power_t > 2.0 else 0.4 + 0.6 * absf(sin(_t * 10.0))
 		for a in _abilities:
 			var act: String = a["action"]
 			a["key"].text = Controls.hint(act, slot)
+			if act == "bat":
+				a["name"].text = ["BAT", "BIG BAT", "BIGGER BAT", "MEGA BAT"][p.bat_combo]
+				a["name"].add_theme_color_override("font_color", Color("#ffd23d") if p.bat_combo > 0 else Color.WHITE)
 			var cd := 0.0
 			var full := 1.0
 			match act:
@@ -224,7 +240,7 @@ func _process(dt: float) -> void:
 
 func _buddy_count() -> int:
 	var n := 0
-	for e in Save.data["pen"]:
+	for e in Save.prof(slot)["pen"]:
 		if float(e["cook"]) <= 0.0:
 			n += 1
 	return n
@@ -295,24 +311,24 @@ func _refresh_shop() -> void:
 	for id in ["speed", "jump", "slots", "traps"]:
 		var u: Dictionary = Catalog.UPGRADES[id]
 		var b: Button = _shop_buttons[id]
-		var lvl := Save.level(id) if id != "traps" else 0
+		var lvl := Save.level(id, slot) if id != "traps" else 0
 		if id != "traps" and lvl >= int(u["max"]):
 			b.text = "%s  —  MAXED!" % u["name"]
 			continue
 		var cost := Catalog.upgrade_cost(id, lvl)
 		var have := "" if id == "traps" else "  (Lv %d → %d)" % [lvl, lvl + 1]
 		if id == "traps":
-			have = "  (you have %d)" % int(Save.data["traps"])
+			have = "  (you have %d)" % int(Save.prof(slot)["traps"])
 		b.text = "%s%s   %s" % [u["name"], have, Catalog.money(cost)]
-		b.modulate = Color.WHITE if Save.coins() >= cost else Color(1, 1, 1, 0.55)
+		b.modulate = Color.WHITE if Save.coins(slot) >= cost else Color(1, 1, 1, 0.55)
 
 
 func _buy(id: String) -> void:
-	if Save.buy_upgrade(id):
+	if Save.buy_upgrade(id, slot):
 		Sfx.play("buy")
 		bump_coins()
 		if id == "slots":
-			stage.player_pen.call("_refresh_slots")
+			actor.pen.call("_refresh_slots")
 	else:
 		Sfx.play("denied")
 	_refresh_shop()
@@ -413,9 +429,11 @@ class Overlay:
 			return
 		# arrow to the pen while carrying meat, or to a thief in the pen
 		if hud.actor.carrying:
-			_arrow(st.player_pen.center() + Vector3.UP * 2.0, Color("#ffd23d"), "HOME")
-		elif st.alarm_t > 0.0:
-			_arrow(st.player_pen.center() + Vector3.UP * 2.0, Color("#ff4a4a"), "THIEF!")
+			_arrow(hud.actor.pen.center() + Vector3.UP * 2.0, Color("#ffd23d"), "HOME")
+		elif hud.actor.pen.alarm_t > 0.0:
+			_arrow(hud.actor.pen.center() + Vector3.UP * 2.0, Color("#ff4a4a"), "THIEF!")
+		elif st.feast != null and is_instance_valid(st.feast):
+			_arrow(st.feast.global_position + Vector3.UP * 1.5, Color("#ff9a3d"), "SUPPER!")
 
 	func _arrow(world: Vector3, col: Color, text: String) -> void:
 		var cam: Camera3D = hud.cam()

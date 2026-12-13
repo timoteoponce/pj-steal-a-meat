@@ -30,9 +30,11 @@ rewrite the sentence.
   use `class_name` globals, no preloads (same style as PJ-Racing and PJ's Clash).
 - **All tuning lives in `src/autoload/catalog.gd`**: meat values, cook times and rarities, kid
   stats, stage speeds/sight/leash/spawn pools, upgrade prices. Balance there first.
-- **The player's pen is the save file.** `Pen.entries` for the player *is*
-  `Save.data["pen"]` (same Array), so cooking and buddies carry across stages and sessions.
-  Rival pens are throwaway arrays.
+- **The player's pen is the save file.** `Pen.entries` for a player *is*
+  `Save.prof(slot)["pen"]` (same Array), so cooking and buddies carry across stages and
+  sessions. Player 1's wallet is the top level of `Save.data`, player 2's is `Save.data["p2"]`;
+  every economy call takes the slot (`Save.coins(slot)`, `level(up, slot)`, ...). Rival pens are
+  throwaway arrays.
 - **Animals don't use physics.** `Chaser` is a plain `Node3D` that walks on `NavGrid`
   (AStarGrid2D, 1 m cells, y = 0). Anything solid must be added through `Builder.solid()`,
   `Builder.wall()` or `Stage.add_solid()` so it gets a collider **and** blocks the grid; a
@@ -44,12 +46,20 @@ rewrite the sentence.
   device ("any", "kb" or "padN"; `Controls.assign`). Use `Controls.act(slot, "jump")`, never a
   bare action name, in gameplay code. Menus use the `ui_*` actions (every pad). The 2-player lobby
   (`players_screen.gd`) reads raw events per device instead, so the pads don't mix.
-- **Co-op is split-screen.** `Stage.players`, `cams` and `huds` are parallel arrays (index =
+- **2 players is split-screen.** `Stage.players`, `cams` and `huds` are parallel arrays (index =
   `Actor.slot`). With 2 players each camera sits in its own SubViewport over the same world;
   the HUD is laid out for full screen and scaled into its half (`Hud._fit_root`). Send messages
   through `Stage.msg` / `Stage.tip` (everyone) or `stage.hud_of(actor)` (one player), not
-  `stage.hud`. Both players share `player_pen`, coins and upgrades; `Actor.teammate()` keeps
-  their attacks off each other.
+  `stage.hud`. Each player has their own pen (`actor.pen`, P2's at x = 30) and money; they can
+  raid and bat each other.
+- **Owners are Chasers.** `HouseOwner` extends `Chaser` (a minifig instead of a `Critter`) via
+  the hooks `_body`, `_animate`, `_idle_voice`, `_spot_sound`, `_pounce`, `_wander_goal`. It
+  sits in `Stage.chasers` too, so bats, traps, specials and the chase music all apply. Spawn
+  data is `Builder.owner_spawn`; tuning is `"owner"` in each stage in the catalog.
+- **Random events** live in `Stage._spawning`: Supers (`PowerUp`, kinds in
+  `Catalog.POWERS`, effects in `Actor.give_power` and the `power` checks) and supper feasts
+  (`Feast`). `SAM_EVENTS=1` spawns them right away (and puts the player at the feast) for
+  screenshots; the test summary prints an `EVENTS {...}` line with counts.
 - **Walls that can hide the player are separate meshes** with their own material
   (`Builder.wall`, height ≥ 1 m) and fade in `Stage._fade_walls`. Everything else is merged into
   one `LegoMesh` per stage; `Builder.commit()` must run after the location is built.
